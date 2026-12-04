@@ -317,7 +317,7 @@ export function jsdocIn(extension: string, code = "export {};", indent = ""): Ki
   const prefix = `${indent} * `;
   return {
     file,
-    content(text) {
+    content(text): string {
       const lines = text
         .replace(TRAILING_NEWLINE, "")
         .split("\n")
