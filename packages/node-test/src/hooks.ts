@@ -1,5 +1,11 @@
 import { readFileSync } from "node:fs";
-import { findPackageJSON, setSourceMapsSupport, type RegisterHooksOptions } from "node:module";
+import {
+  findPackageJSON,
+  setSourceMapsSupport,
+  type LoadFnOutput,
+  type RegisterHooksOptions,
+  type ResolveFnOutput,
+} from "node:module";
 import { extname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DdtSession, type SessionOptions } from "@ddtds/core";
@@ -33,7 +39,7 @@ export function ddtHooks(root: string, options: HookOptions = {}): RegisterHooks
   const session = DdtSession.open(adapter, root, options);
 
   return {
-    resolve(specifier, context, next) {
+    resolve(specifier, context, next): ResolveFnOutput {
       // load ddtds runtime
       if (specifier === adapter.runtime) return { url: runtimeUrl, shortCircuit: true };
       // node's entry file runs as its doc module
@@ -45,7 +51,7 @@ export function ddtHooks(root: string, options: HookOptions = {}): RegisterHooks
       if (fence === undefined) return next(specifier, context);
       return { url: fileUrl(fence), shortCircuit: true };
     },
-    load(url, context, next) {
+    load(url, context, next): LoadFnOutput {
       const parsed = URL.parse(url);
       if (parsed?.protocol !== "file:") return next(url, context);
       const id = fileURLToPath(parsed) + parsed.search;

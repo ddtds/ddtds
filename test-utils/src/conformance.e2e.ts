@@ -92,7 +92,7 @@ const placed = (kind: Kind, expected: Wheres): Failures =>
 function open(runner: Runner, kind: Kind, files: Record<string, string>, docs?: string[]): Opened {
   const ddt = spawn(runner, files, { kind, docs });
   return {
-    get failures() {
+    get failures(): Failures {
       return ddt.failures;
     },
     run: async () => verdicts(await ddt.run()),

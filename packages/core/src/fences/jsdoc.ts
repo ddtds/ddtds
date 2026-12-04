@@ -23,7 +23,7 @@ function commentMarkdown(
     markdown: lines.map((line, i) => line.slice(prefixLengths[i])).join("\n"),
     placement: {
       linesBefore: linesBefore(commentStart),
-      columnsBeforeLine: (line) => {
+      columnsBeforeLine: (line): number => {
         const columns = columnsBeforeLines[line];
         if (columns === undefined) throw new Error(`no line ${line} in the comment`);
         return columns;

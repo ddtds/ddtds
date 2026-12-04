@@ -44,7 +44,7 @@ export function failingWithCause(
   const error = new DdtCompileError(parseError.details, { cause });
   return {
     fence: f,
-    split: () => {
+    split: (): never => {
       throw error;
     },
   };
