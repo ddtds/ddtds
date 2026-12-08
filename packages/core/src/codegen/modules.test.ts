@@ -21,27 +21,24 @@ const cjs: TestAdapter = {
 };
 
 test("a fence module default-exports its function after the imports", () => {
-  expect(fenceModule(adapter, fence("import { a } from './a';\na();")).code).toBe(
-    [
-      "import { expect } from 'expect';",
-      "import { a } from './a';",
-      "export default async () => {",
-      "  a();",
-      "};",
-    ].join("\n"),
-  );
+  expect(fenceModule(adapter, fence("import { a } from './a';\na();")).code).toMatchInlineSnapshot(`
+    "import { expect } from 'expect';
+    import { a } from './a';
+    export default async () => {
+      a();
+    };"
+  `);
 });
 
 test("a fence module is CommonJS when the adapter's module type is require", () => {
-  expect(fenceModule(cjs, fence("const { a } = require('./a');\na();")).code).toBe(
-    [
-      "const { expect } = require('expect');",
-      "module.exports = async () => {",
-      "  const { a } = require('./a');",
-      "  a();",
-      "};",
-    ].join("\n"),
-  );
+  expect(fenceModule(cjs, fence("const { a } = require('./a');\na();")).code)
+    .toMatchInlineSnapshot(`
+    "const { expect } = require('expect');
+    module.exports = async () => {
+      const { a } = require('./a');
+      a();
+    };"
+  `);
 });
 
 test("a doc module imports even when the adapter's module type is require", () => {
@@ -114,18 +111,16 @@ test("a doc module names a test after its fence's title", () => {
 test("a doc module loads each fence before it registers one test per fence", () => {
   const first = fence("1;", undefined, { line: 3 });
   const second = fence("2;", undefined, { line: 9 });
-  expect(docModule(adapter, "/repo/docs/t.md", [first, second]).code).toBe(
-    [
-      "import { test } from 'test';",
-      "import { runtime } from '@ddtds/test/runtime';",
-      "const fences = await runtime.loadFences([",
-      `  () => import("${first.id}"),`,
-      `  () => import("${second.id}"),`,
-      "]);",
-      'test("t.md:3", fences[0]);',
-      'test("t.md:9", fences[1]);',
-    ].join("\n"),
-  );
+  expect(docModule(adapter, "/repo/docs/t.md", [first, second]).code).toMatchInlineSnapshot(`
+    "import { test } from 'test';
+    import { runtime } from '@ddtds/test/runtime';
+    const fences = await runtime.loadFences([
+      () => import("/repo/__doctests__/t.md_3_b41e6c30.ts"),
+      () => import("/repo/__doctests__/t.md_9_e9e30e7e.ts"),
+    ]);
+    test("t.md:3", fences[0]);
+    test("t.md:9", fences[1]);"
+  `);
 });
 
 test("a doc module for a source file imports the file before its fences import it again", () => {
