@@ -1,13 +1,26 @@
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { adapter } from "../codegen/test-utils.ts";
-import { markdown, tempFixture } from "../test-utils.ts";
+import {
+  FAILING,
+  GUIDE,
+  PASSING,
+  ROOT,
+  defined,
+  markdown,
+  memorySession,
+  only,
+  tempFixture,
+} from "../test-utils.ts";
 import { DdtSession } from "./session.ts";
 
-const ROOT = "/repo";
+/** Fence code that passes, and differs from `PASSING`, to stand for an edit */
+const EDITED = "expect(2).toBe(2);";
+const GUIDE_PATH = join(ROOT, GUIDE);
+const NO_FENCES = "# Guide\n";
 
 function source(name: string): string {
-  return `/**\n * \`\`\`ts run\n * expect(1).toBe(1);\n * \`\`\`\n */\nexport const ${name} = 1;\n`;
+  return `/**\n * \`\`\`ts run\n * ${PASSING}\n * \`\`\`\n */\nexport const ${name} = 1;\n`;
 }
 
 function docsOf(session: DdtSession, root: string): string[] {
@@ -18,37 +31,19 @@ function sessionOver(root: string): DdtSession {
   return DdtSession.fromFiles(adapter, { root });
 }
 
-/** A session over in-memory docs: `edit` changes what the injected reader returns */
-function memorySession(files: Record<string, string> = {}): {
-  session: DdtSession;
-  edit: (file: string, content: string) => void;
-} {
-  const contents = new Map(
-    Object.entries(files).map(([file, content]) => [join(ROOT, file), content] as const),
-  );
-  const session = DdtSession.fromSources(adapter, contents, ROOT, (doc) => contents.get(doc));
-  return {
-    session,
-    edit: (file, content) => {
-      contents.set(join(ROOT, file), content);
-    },
-  };
-}
-
 describe("DdtSession.fromFiles", () => {
   test("indexes each doc and serves both its doc and fence modules", () => {
-    const root = tempFixture({ "guide.md": markdown("expect(1).toBe(1);") });
+    const root = tempFixture({ [GUIDE]: markdown(PASSING) });
     const session = sessionOver(root);
-    const [fence] = session.index.fences();
+    const fence = only(session.index.fences());
 
     expect(session.index.root).toBe(root);
-    expect(session.index.size).toBe(1);
-    expect(Array.from(session.index.docs(), ([doc]) => doc)).toEqual([join(root, "guide.md")]);
-    expect(session.index.hasDoc(join(root, "guide.md"))).toBe(true);
-    expect(session.index.fence(fence!.id)).toBe(fence);
-    expect(session.load(session.entry("guide.md")!)?.code).toContain('test("guide.md:1"');
-    expect(session.load(fence!.id)?.code).toContain("expect(1).toBe(1);");
-    expect(session.load(join(root, "guide.md"))).toBeUndefined();
+    expect(docsOf(session, root)).toEqual([GUIDE]);
+    expect(session.index.hasDoc(join(root, GUIDE))).toBe(true);
+    expect(session.index.fence(fence.id)).toBe(fence);
+    expect(session.load(defined(session.entry(GUIDE)))?.code).toContain(`test("${GUIDE}:1"`);
+    expect(session.load(fence.id)?.code).toContain(PASSING);
+    expect(session.load(join(root, GUIDE))).toBeUndefined();
     expect(session.entry("missing.md")).toBeUndefined();
   });
 });
@@ -75,104 +70,101 @@ describe("DdtSession.fromFiles source files", () => {
 
 describe("DdtSession.refresh", () => {
   test("re-reads a doc and picks up the edit", () => {
-    const { session, edit } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
-    const [fence] = session.index.fences();
+    const { session, edit } = memorySession({ [GUIDE]: markdown(PASSING) });
+    const before = only(session.index.fences());
 
-    edit("guide.md", markdown("expect(2).toBe(2);"));
-    session.refresh(join(ROOT, "guide.md"));
+    edit(GUIDE, markdown(EDITED));
+    session.refresh(GUIDE_PATH);
 
-    expect(session.index.size).toBe(1);
     // the fence id is content-addressed, so the edit produces a new id
-    const [after] = session.index.fences();
-    expect(after!.id).not.toBe(fence!.id);
-    expect(session.load(after!.id)?.code).toContain("expect(2).toBe(2);");
+    const after = only(session.index.fences());
+    expect(after.id).not.toBe(before.id);
+    expect(session.load(after.id)?.code).toContain(EDITED);
   });
 
   test("refreshes a doc when the watcher reports a root-relative id", () => {
-    const { session, edit } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
-    edit("guide.md", markdown("expect(2).toBe(2);"));
+    const { session, edit } = memorySession({ [GUIDE]: markdown(PASSING) });
+    edit(GUIDE, markdown(EDITED));
 
-    session.refresh("guide.md");
+    session.refresh(GUIDE);
 
-    const [updated] = session.index.fences();
-    expect(session.load(updated!.id)?.code).toContain("expect(2).toBe(2);");
-    expect(Array.from(session.index.docs(), ([doc]) => doc)).toEqual([join(ROOT, "guide.md")]);
+    expect(session.load(only(session.index.fences()).id)?.code).toContain(EDITED);
+    expect(docsOf(session, ROOT)).toEqual([GUIDE]);
   });
 
   test("picks up a fence that appears in a tracked doc", () => {
-    const { session, edit } = memorySession({ "guide.md": "# Guide\n" });
-    const path = join(ROOT, "guide.md");
+    const { session, edit } = memorySession({ [GUIDE]: NO_FENCES });
     expect(session.index.size).toBe(0);
 
-    edit("guide.md", markdown("expect(1).toBe(1);"));
-    expect(session.entry(path)).toBe(`${path}?ddtds`);
+    edit(GUIDE, markdown(PASSING));
+    expect(session.entry(GUIDE_PATH)).toBe(`${GUIDE_PATH}?ddtds`);
     expect(session.index.size).toBe(1);
   });
 
   test("does not run a doc it was never given", () => {
     const { session } = memorySession();
-    expect(session.entry("guide.md")).toBeUndefined();
+    expect(session.entry(GUIDE)).toBeUndefined();
   });
 
   test("forgets a doc whose file is gone, and picks it up again when it returns", () => {
-    const path = join(ROOT, "guide.md");
-    const first = markdown("expect(1).toBe(1);");
-    let source: string | undefined = first;
-    const session = DdtSession.fromSources(adapter, new Map([[path, first]]), ROOT, () => source);
+    const first = markdown(PASSING);
+    let current: string | undefined = first;
+    const session = DdtSession.fromSources(
+      adapter,
+      new Map([[GUIDE_PATH, first]]),
+      ROOT,
+      () => current,
+    );
 
-    source = undefined;
-    session.refresh(path);
-    expect(session.index.hasDoc(path)).toBe(false);
+    current = undefined;
+    session.refresh(GUIDE_PATH);
+    expect(session.index.hasDoc(GUIDE_PATH)).toBe(false);
     expect(session.index.size).toBe(0);
 
-    source = markdown("expect(2).toBe(2);");
-    session.refresh(path);
-    expect(session.index.hasDoc(path)).toBe(true);
+    current = markdown(EDITED);
+    session.refresh(GUIDE_PATH);
+    expect(session.index.hasDoc(GUIDE_PATH)).toBe(true);
     expect(session.index.size).toBe(1);
   });
 
   test("indexes a doc it has not seen yet", () => {
     const { session, edit } = memorySession();
-    const path = join(ROOT, "guide.md");
-    edit("guide.md", markdown("expect(1).toBe(1);"));
+    edit(GUIDE, markdown(PASSING));
 
-    session.refresh(path);
-    expect(session.index.hasDoc(path)).toBe(true);
-    const [fence] = session.index.fences();
-    expect(session.load(session.entry(path)!)?.code).toContain("test(");
-    expect(session.load(fence!.id)?.code).toContain("expect(1).toBe(1);");
+    session.refresh(GUIDE_PATH);
+    expect(session.index.hasDoc(GUIDE_PATH)).toBe(true);
+    expect(session.load(defined(session.entry(GUIDE_PATH)))?.code).toContain("test(");
+    expect(session.load(only(session.index.fences()).id)?.code).toContain(PASSING);
   });
 
   test("leaves anything that is not a doc alone", () => {
-    const { session } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
+    const { session } = memorySession({ [GUIDE]: markdown(PASSING) });
+    const notADoc = join(ROOT, "src/index.ts");
 
-    expect(session.index.hasDoc(join(ROOT, "src/index.ts"))).toBe(false);
-    session.refresh(join(ROOT, "src/index.ts"));
-    expect(session.entry(join(ROOT, "src/index.ts"))).toBeUndefined();
+    expect(session.index.hasDoc(notADoc)).toBe(false);
+    session.refresh(notADoc);
+    expect(session.entry(notADoc)).toBeUndefined();
   });
 
   test("keeps a doc's fences when it is reread unchanged", () => {
-    const { session } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
-    const [before] = session.index.fences();
+    const { session } = memorySession({ [GUIDE]: markdown(PASSING) });
+    const before = only(session.index.fences());
 
-    session.refresh(join(ROOT, "guide.md"));
+    session.refresh(GUIDE_PATH);
 
-    const [after] = session.index.fences();
-    expect(after).toBe(before);
+    expect(only(session.index.fences())).toBe(before);
   });
 
   test("replaces a doc's fences when it is reread changed", () => {
-    const { session, edit } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
-    const [before] = session.index.fences();
+    const { session, edit } = memorySession({ [GUIDE]: markdown(PASSING) });
+    const before = only(session.index.fences());
 
-    edit("guide.md", markdown("expect(2).toBe(2);"));
-    session.refresh(join(ROOT, "guide.md"));
+    edit(GUIDE, markdown(EDITED));
+    session.refresh(GUIDE_PATH);
 
-    const after = [...session.index.fences()];
-    expect(after).not.toContain(before);
-    expect(after.map(({ id }) => session.load(id)?.code)).toEqual([
-      expect.stringContaining("expect(2).toBe(2);"),
-    ]);
+    const after = only(session.index.fences());
+    expect(after).not.toBe(before);
+    expect(session.load(after.id)?.code).toContain(EDITED);
   });
 });
 
@@ -192,16 +184,17 @@ function servedFor(session: DdtSession, file: string): Served {
 }
 
 describe("DdtSession edits", () => {
-  const passing = markdown("expect(1).toBe(1);");
-  const failing = markdown("expect(1).toBe(2);");
+  const passing = markdown(PASSING);
+  const failing = markdown(FAILING);
+  const jsdoc = source("a");
 
   // A fence id hashes its line, annotation, setup and code, so any change to those is a new id.
   // One case per way the set of ids can change is enough
   const edits: [title: string, file: string, versions: [string, ...string[]]][] = [
-    ["a fence whose code changes and changes back", "guide.md", [passing, failing, passing]],
-    ["a fence that is added and removed", "guide.md", [passing, passing + failing, passing]],
-    ["a doc that gains and loses its only fence", "guide.md", ["# Guide\n", passing, "# Guide\n"]],
-    ["a JSDoc example that changes", "src/a.ts", [source("a"), source("a").replace("(1)", "(2)")]],
+    ["a fence whose code changes and changes back", GUIDE, [passing, failing, passing]],
+    ["a fence that is added and removed", GUIDE, [passing, passing + failing, passing]],
+    ["a doc that gains and loses its only fence", GUIDE, [NO_FENCES, passing, NO_FENCES]],
+    ["a JSDoc example that changes", "src/a.ts", [jsdoc, jsdoc.replace(PASSING, EDITED)]],
   ];
 
   test.each(edits)("%s serves what a fresh session would", (_title, file, [first, ...rest]) => {
@@ -218,11 +211,11 @@ describe("DdtSession edits", () => {
 
 describe("DdtSession.resolve", () => {
   test("resolves absolute and root-relative fence ids", () => {
-    const { session } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
-    const [fence] = session.index.fences();
+    const { session } = memorySession({ [GUIDE]: markdown(PASSING) });
+    const { id } = only(session.index.fences());
 
-    expect(session.resolve(fence!.id)).toBe(fence!.id);
-    expect(session.resolve(fence!.id.slice(ROOT.length))).toBe(fence!.id);
-    expect(session.resolve("guide.md")).toBeUndefined();
+    expect(session.resolve(id)).toBe(id);
+    expect(session.resolve(id.slice(ROOT.length))).toBe(id);
+    expect(session.resolve(GUIDE)).toBeUndefined();
   });
 });

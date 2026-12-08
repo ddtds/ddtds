@@ -7,6 +7,8 @@ import { describe, expect, test } from "vitest";
 import { ANNOTATIONS, type Lang } from "@ddtds/core/fences";
 import { typedImports, type StaticImport } from "@ddtds/core/config";
 import {
+  FAILED,
+  PASSED,
   fence,
   jsdoc,
   jsdocIn,
@@ -42,8 +44,6 @@ export type Dialect = {
   };
 };
 
-const PASSED = "passed";
-const FAILED = "failed";
 const TYPECHECK_TIMEOUT = 30_000;
 
 type Verdicts = Record<string, typeof PASSED | typeof FAILED>;

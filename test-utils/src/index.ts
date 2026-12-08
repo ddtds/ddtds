@@ -28,6 +28,11 @@ const TRAILING_NEWLINE = /\n$/;
 
 const emptyReport: Report = { outcomes: {}, failures: {} };
 
+/** The outcome of a test that passed */
+export const PASSED = "passed";
+/** The outcome of a test that failed, when the reason does not matter */
+export const FAILED = "failed";
+
 export type Mode = "run" | "watch";
 
 const message = v.strictObject({
@@ -218,7 +223,7 @@ function reportFor(name: string, stdout: Lines, exit: Exit, stderr: string): Rep
 
   if (exit.signal) throw new Error(`${name} was killed by ${exit.signal}${details(stderr)}`);
   if (exit.code === null) throw new Error(`${name} exited without a code${details(stderr)}`);
-  const failures = Object.values(report.outcomes).filter((outcome) => outcome !== "passed");
+  const failures = Object.values(report.outcomes).filter((outcome) => outcome !== PASSED);
   if (exit.code === 0 && failures.length > 0) {
     throw new Error(
       `${name} exited 0 after ${failures.length} failing outcome(s)${details(stderr)}`,
