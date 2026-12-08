@@ -96,7 +96,7 @@ describe("CodeBlock.outputExtension", () => {
     ["jsx", "tsx"],
     ["tsrx", "tsrx"],
   ] as const)("lang=%j → outputExtension=%j", (lang, ext) => {
-    expect(block("x", ANNOTATIONS.RUN, 1, lang).outputExtension).toBe(ext);
+    expect(block("x", ANNOTATIONS.RUN, { lang }).outputExtension).toBe(ext);
   });
 });
 
@@ -124,8 +124,7 @@ describe("parseBlocks: line numbers", () => {
 function block(
   code: string,
   annotation: Annotation = ANNOTATIONS.RUN,
-  line = 1,
-  lang: Lang = "ts",
+  { line = 1, lang = "ts" }: { line?: number; lang?: Lang } = {},
 ): CodeBlock {
   return blockOf("\n".repeat(line - 1) + markdown(code, annotation, lang), "t.md");
 }
@@ -177,12 +176,9 @@ describe("splitImportsAndBlock", () => {
   });
 
   test("parses tsrx with @tsrx/oxc", () => {
-    const b = block(
-      "import { x } from './x'\nfunction A() @{\n  <p>{x}</p>\n}",
-      undefined,
-      1,
-      "tsrx",
-    );
+    const b = block("import { x } from './x'\nfunction A() @{\n  <p>{x}</p>\n}", ANNOTATIONS.RUN, {
+      lang: "tsrx",
+    });
     expect(split(b)).toEqual({
       imports: ["import { x } from './x'"],
       body: "function A() @{\n  <p>{x}</p>\n}",
@@ -205,7 +201,8 @@ describe("splitImportsAndBlock", () => {
     };
     const messages: Record<string, string> = {};
     for (const [lang, code] of Object.entries(broken)) {
-      if (isLang(lang)) messages[lang] = compileErrorOf(block(code, undefined, 10, lang)).message;
+      if (isLang(lang))
+        messages[lang] = compileErrorOf(block(code, ANNOTATIONS.RUN, { line: 10, lang })).message;
     }
     expect(messages).toMatchInlineSnapshot(`
       {
@@ -258,7 +255,9 @@ describe("splitImportsAndBlock", () => {
     ["<p>", "parse"],
     ["function A() @{", "parser-crash"],
   ])("reports broken tsrx %j as %s", (code, phase) => {
-    expect(compileErrorOf(block(code, undefined, 1, "tsrx")).details.phase).toBe(phase);
+    expect(compileErrorOf(block(code, ANNOTATIONS.RUN, { lang: "tsrx" })).details.phase).toBe(
+      phase,
+    );
   });
 });
 

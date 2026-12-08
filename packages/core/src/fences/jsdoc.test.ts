@@ -57,6 +57,14 @@ test("maps each line of a fence by its own prefix", () => {
   expect(positionOf(block, "const b")).toEqual({ line: 4, column: 7 });
 });
 
+test("takes one star off each line, so further stars are code", () => {
+  const source = ["/**", " * ```ts run", " ** a;", " *** b;", " * ```", " */"].join("\n");
+  expect(blockOf(source, "src/stars.ts").code).toMatchInlineSnapshot(`
+    "* a;
+    ** b;"
+  `);
+});
+
 test("a fence opened on the first line of a comment is offset by the comment start", () => {
   const source = "const x = 1; /** ```ts run\n * f();\n * ```\n */";
   const block = blockOf(source, "src/first.ts");
@@ -135,6 +143,7 @@ const cases: Record<string, string[]> = {
     " *   ```",
     " */",
   ],
+  "banner comment": ["/*****", " * ```ts run", " * const a = 1;", " * ```", " *****/"],
   "tilde fence": ["/**", " * ~~~ts run", " * const a = 1;", " * ~~~", " */"],
   "blank lines in the fence": [
     "/**",
@@ -212,6 +221,11 @@ describe("what is not a JSDoc fence", () => {
   test("comment-like text inside strings and templates", () => {
     expect(parseJsDocFences(`const s = ${JSON.stringify(fence)};`, "a.ts")).toEqual([]);
     expect(parseJsDocFences(`const s = \`\n${fence}\`;`, "a.ts")).toEqual([]);
+  });
+
+  test("a block comment that is not JSDoc, and line comments", () => {
+    expect(parseJsDocFences(fence.replace("/**", "/*"), "a.ts")).toEqual([]);
+    expect(parseJsDocFences("// ```ts run\n// const a = 1;\n// ```\n", "a.ts")).toEqual([]);
   });
 
   test("a skipped fence", () => {

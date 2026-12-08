@@ -70,7 +70,7 @@ const splitId = (id: string): [name: string, line: number] => {
 const endsWithLine = /:\d+$/;
 
 /** Ids without a line are test titles, which name tests as written */
-const located = (kind: Kind, expected: Verdicts): Verdicts =>
+const inDocs = (kind: Kind, expected: Verdicts): Verdicts =>
   Object.fromEntries(
     Object.entries(expected).map(([id, verdict]) => [
       endsWithLine.test(id) ? kind.id(...splitId(id)) : id,
@@ -525,7 +525,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
 
     test.each(projects)("runs %s", async (_title, files, expected) => {
       await using ddt = openProject(kind, files);
-      expect(await ddt.run()).toEqual(located(kind, expected));
+      expect(await ddt.run()).toEqual(inDocs(kind, expected));
     });
 
     test("imports packages from the project", async () => {
@@ -533,7 +533,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         ...calc,
         "README.md": fence(`${importNames("add", "calc")}\n\n${dialect.equal("add(1, 2)", "3")}`),
       });
-      expect(await ddt.run()).toEqual(located(kind, { "README.md:1": PASSED }));
+      expect(await ddt.run()).toEqual(inDocs(kind, { "README.md:1": PASSED }));
     });
 
     test("does not run the modules a compile_only fence imports", async () => {
@@ -548,7 +548,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
           fence(dialect.equal("typeof globalThis.__ddtdsLoaded", '"undefined"')),
       });
       expect(await ddt.run()).toEqual(
-        located(kind, { "README.md:1": PASSED, "README.md:6": PASSED }),
+        inDocs(kind, { "README.md:1": PASSED, "README.md:6": PASSED }),
       );
     });
 
@@ -558,7 +558,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         "a.md": `<!-- ddt-setup const one = 1; -->\n\n${fence(`${importNames("add", "calc")}\n${dialect.equal("add(one, 2)", "3")}`)}`,
         "b.md": `<!-- ddt-setup ${importNames("add", "calc")} -->\n\n${fence(`${importNames("sep", "node:path")}\n${dialect.equal("add(1, 2)", "3")}\n${dialect.equal("typeof sep", '"string"')}`)}`,
       });
-      expect(await ddt.run()).toEqual(located(kind, { "a.md:3": PASSED, "b.md:3": PASSED }));
+      expect(await ddt.run()).toEqual(inDocs(kind, { "a.md:3": PASSED, "b.md:3": PASSED }));
     });
 
     test.each(edits)("reruns %s in watch mode", async (_title, [[doc, expected], ...rest]) => {
@@ -574,12 +574,12 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         "guide.md": "# Guide\n",
         "other.md": fence(passing),
       });
-      expect(await ddt.watch()).toEqual(located(kind, { "other.md:1": PASSED }));
+      expect(await ddt.watch()).toEqual(inDocs(kind, { "other.md:1": PASSED }));
       expect(await ddt.edit("guide.md", fence(passing))).toEqual(
-        located(kind, { "guide.md:1": PASSED }),
+        inDocs(kind, { "guide.md:1": PASSED }),
       );
       expect(await ddt.edit("guide.md", fence(failing))).toEqual(
-        located(kind, { "guide.md:1": FAILED }),
+        inDocs(kind, { "guide.md:1": FAILED }),
       );
     });
 
@@ -589,7 +589,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         "other.md": fence(passing),
       });
       expect(await ddt.watch()).toEqual(
-        located(kind, { "guide.md:1": PASSED, "other.md:1": PASSED }),
+        inDocs(kind, { "guide.md:1": PASSED, "other.md:1": PASSED }),
       );
       expect(await ddt.edit("guide.md", "# Guide\n")).toEqual({});
     });

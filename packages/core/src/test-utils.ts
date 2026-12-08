@@ -12,7 +12,7 @@ import { parseCodeFences, type CodeBlock } from "./fences/blocks.ts";
 import { DdtCompileError, type Position } from "./fences/compile-error.ts";
 import { isSourceFile } from "./fences/doc-kinds.ts";
 import { parseJsDocFences } from "./fences/jsdoc.ts";
-import { splitImportsAndBlock, type ParseableBlock, type PreparedBlock } from "./fences/parse.ts";
+import { splitImportsAndBlock, type ParseableBlock } from "./fences/parse.ts";
 import type { Lang } from "./languages.ts";
 
 export const ROOT = "/repo";
@@ -123,21 +123,6 @@ export function compileErrorOf(block: ParseableBlock): DdtCompileError {
     throw error;
   }
   throw new Error("expected a compile error");
-}
-
-/** A fence whose parse fails with `cause` behind the compile error */
-export function failingWithCause(
-  f: Fence,
-  cause: unknown,
-): { fence: Fence; split: (block: ParseableBlock) => PreparedBlock } {
-  const { details } = compileErrorOf(blockOf(markdown(SYNTAX_ERROR)));
-  const error = new DdtCompileError(details, { cause });
-  return {
-    fence: f,
-    split: (): never => {
-      throw error;
-    },
-  };
 }
 
 /** What a fence's test does, decided before anything runs */
