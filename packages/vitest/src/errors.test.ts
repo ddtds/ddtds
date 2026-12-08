@@ -56,12 +56,11 @@ test("compile failures point at the markdown", async () => {
   `);
 });
 
-test("invalid MDX fails the run with the parser's error", async () => {
+test("invalid MDX fails the run at the position the parser reports", async () => {
   await using ddt = spawn(vitest(), {
     "broken.mdx": "# Guide\n\n<!-- TODO: explain -->\n\n```ts run\nexpect(1).toBe(1);\n```\n",
     "fine.md": fence("expect(1).toBe(1);"),
   });
-  await expect(ddt.run()).rejects.toThrowErrorMatchingInlineSnapshot(
-    `[Error: 3:1: Unexpected character \`!\` (U+0021) before name, expected a character that can start a name, such as a letter, \`$\`, or \`_\` (note: to create a comment in MDX, use \`{/* text */}\`) (mdx-jsx:unexpected-character)]`,
-  );
+  // the wording belongs to the MDX parser, so only the position is checked
+  await expect(ddt.run()).rejects.toThrow(/^3:1: /);
 });

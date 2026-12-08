@@ -1,8 +1,7 @@
 import { join } from "node:path";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { adapter } from "../codegen/test-utils.ts";
 import { markdown, tempFixture } from "../test-utils.ts";
-import { DocIndex } from "./docs.ts";
 import { DdtSession } from "./session.ts";
 
 const ROOT = "/repo";
@@ -152,18 +151,26 @@ describe("DdtSession.refresh", () => {
     expect(session.entry(join(ROOT, "src/index.ts"))).toBeUndefined();
   });
 
-  test("skips reindexing when a reread doc is unchanged", () => {
-    const { session, edit } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
-    const replaceDoc = vi.spyOn(DocIndex.prototype, "replaceDoc");
-    onTestFinished(() => replaceDoc.mockRestore());
+  test("keeps a doc's fences when it is reread unchanged", () => {
+    const { session } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
+    const [before] = session.index.fences();
 
     session.refresh(join(ROOT, "guide.md"));
-    session.entry("guide.md");
-    expect(replaceDoc).not.toHaveBeenCalled();
+
+    const [after] = session.index.fences();
+    expect(after).toBe(before);
+  });
+
+  test("replaces a doc's fences when it is reread changed", () => {
+    const { session, edit } = memorySession({ "guide.md": markdown("expect(1).toBe(1);") });
+    const [before] = session.index.fences();
 
     edit("guide.md", markdown("expect(2).toBe(2);"));
     session.refresh(join(ROOT, "guide.md"));
-    expect(replaceDoc).toHaveBeenCalledTimes(1);
+
+    const [after] = session.index.fences();
+    expect(after).not.toBe(before);
+    expect(session.load(after!.id)?.code).toContain("expect(2).toBe(2);");
   });
 });
 
