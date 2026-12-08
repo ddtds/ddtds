@@ -1,13 +1,13 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { FAILING, fence, fixture, GUIDE, PASSED, PASSING } from "@ddtds/test-utils";
+import { FAILING, fence, fixture, PASSED, PASSING } from "@ddtds/test-utils";
 import { collect, create, logs } from "./test-utils.ts";
 import { vitest } from "./e2e.ts";
 import { defaultGlobals, vitestImports } from "./adapter.ts";
 
 const files = {
-  [GUIDE]: fence("1;"),
+  "guide.md": fence("1;"),
   "nested/guide.md": fence("1;"),
   "prose.md": "# no code to run\n",
   "unit.test.ts": "",
@@ -68,7 +68,7 @@ test("resolves packages from the root for docs outside it", async () => {
 });
 
 test("refreshes a changed doc before loading its test module again", async () => {
-  await using dir = fixture({ [GUIDE]: fence(PASSING) });
+  await using dir = fixture({ "guide.md": fence(PASSING) });
   await using instance = await create(dir.root, { plugin: { include: ["guide.md"] } });
 
   const doc = join(dir.root, "guide.md");
@@ -80,7 +80,7 @@ test("refreshes a changed doc before loading its test module again", async () =>
 });
 
 test("forgets a doc whose file is gone before loading its test module again", async () => {
-  await using dir = fixture({ [GUIDE]: fence(PASSING) });
+  await using dir = fixture({ "guide.md": fence(PASSING) });
   await using instance = await create(dir.root, { plugin: { include: ["guide.md"] } });
 
   const doc = join(dir.root, "guide.md");
@@ -103,7 +103,7 @@ test("keeps the user's test.exclude", async () => {
 
 test("logs through Vite's logger, which Vitest keeps at warn unless configured", async () => {
   await using dir = fixture({
-    [GUIDE]: fence(PASSING),
+    "guide.md": fence(PASSING),
     "bad.md": "```ts run fail\n1;\n```\n",
   });
   expect(await logs(dir.root, { logLevel: "info" })).toMatchInlineSnapshot(`

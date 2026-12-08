@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { blockOf, markdown } from "../test-utils.ts";
+import { blockOf, markdown, positionOf } from "../test-utils.ts";
 import { splitImportsAndBlock } from "./parse.ts";
 
 const AT_COMMENT = /doc\.md:1:/;
@@ -120,10 +120,9 @@ describe("ddt-setup comments above a fence", () => {
       ].join("\n"),
       "doc.md",
     );
-    const code = block.code;
-    expect(block.positionAt(code.indexOf("const a"))).toEqual({ line: 2, column: 1 });
-    expect(block.positionAt(code.indexOf("const b"))).toEqual({ line: 4, column: 16 });
-    expect(block.positionAt(code.indexOf("run"))).toEqual({ line: 6, column: 1 });
+    expect(positionOf(block, "const a")).toEqual({ line: 2, column: 1 });
+    expect(positionOf(block, "const b")).toEqual({ line: 4, column: 16 });
+    expect(positionOf(block, "run")).toEqual({ line: 6, column: 1 });
   });
 
   test("joins each setup body and the fence code with one newline", () => {
@@ -157,17 +156,14 @@ describe("ddt-setup comments above a fence", () => {
       ].join("\n"),
       "doc.md",
     );
-    const lines = block.code.split("\n");
-    const at = (needle: string) => {
-      const line = lines.findIndex((candidate) => candidate.includes(needle));
-      return block.zeroBasedPositionAt(line, lines[line]?.indexOf(needle) ?? -1);
-    };
-    expect(["const a", "const b", "const c", "one", "two"].map(at)).toEqual([
-      { line: 3, column: 0 },
-      { line: 4, column: 0 },
-      { line: 6, column: 15 },
-      { line: 8, column: 0 },
-      { line: 9, column: 0 },
+    expect(
+      ["const a", "const b", "const c", "one", "two"].map((text) => positionOf(block, text)),
+    ).toEqual([
+      { line: 4, column: 1 },
+      { line: 5, column: 1 },
+      { line: 7, column: 16 },
+      { line: 9, column: 1 },
+      { line: 10, column: 1 },
     ]);
   });
 
@@ -175,7 +171,7 @@ describe("ddt-setup comments above a fence", () => {
     const block = blockOf(["<!-- ddt-setup -->", fence("run();")].join("\n"), "doc.md");
     const { body } = splitImportsAndBlock(block);
     expect(body.map(String)).toEqual(["run();"]);
-    expect(block.positionAt(block.code.indexOf("run"))).toEqual({ line: 3, column: 1 });
+    expect(positionOf(block, "run")).toEqual({ line: 3, column: 1 });
   });
 
   test("keeps the container indent on later lines of a setup in a list", () => {
@@ -192,9 +188,8 @@ describe("ddt-setup comments above a fence", () => {
       ].join("\n"),
       "doc.md",
     );
-    const code = block.code;
-    expect(block.positionAt(code.indexOf("const a"))).toEqual({ line: 4, column: 3 });
-    expect(block.positionAt(code.indexOf("use"))).toEqual({ line: 7, column: 3 });
+    expect(positionOf(block, "const a")).toEqual({ line: 4, column: 3 });
+    expect(positionOf(block, "use")).toEqual({ line: 7, column: 3 });
   });
 
   test("points positions at the code when the comment is indented by up to three spaces", () => {
@@ -202,7 +197,7 @@ describe("ddt-setup comments above a fence", () => {
       ["   <!-- ddt-setup const a = 1; -->", fence("run(a);")].join("\n"),
       "doc.md",
     );
-    expect(block.positionAt(block.code.indexOf("const a"))).toEqual({ line: 1, column: 19 });
+    expect(positionOf(block, "const a")).toEqual({ line: 1, column: 19 });
   });
 
   test("points positions at the code when the marker is on a later line than the opening", () => {
@@ -210,7 +205,7 @@ describe("ddt-setup comments above a fence", () => {
       ["<!--", "ddt-setup const a = 1;", "-->", fence("run(a);")].join("\n"),
       "doc.md",
     );
-    expect(block.positionAt(block.code.indexOf("const a"))).toEqual({ line: 2, column: 11 });
+    expect(positionOf(block, "const a")).toEqual({ line: 2, column: 11 });
   });
 
   test("ignores a comment followed by text on its line", () => {
@@ -237,8 +232,7 @@ describe("ddt-setup comments above a fence", () => {
       ["{/* ddt-setup const a = 1; */}", fence("run(a);")].join("\n"),
       "doc.mdx",
     );
-    const code = block.code;
-    expect(block.positionAt(code.indexOf("const a"))).toEqual({ line: 1, column: 15 });
+    expect(positionOf(block, "const a")).toEqual({ line: 1, column: 15 });
   });
 
   test("points setup positions in JSDoc at the comment in the file", () => {
@@ -252,9 +246,8 @@ describe("ddt-setup comments above a fence", () => {
       "export function f() {}",
     ].join("\n");
     const block = blockOf(source, "src/f.ts");
-    const code = block.code;
-    expect(block.positionAt(code.indexOf("import"))).toEqual({ line: 2, column: 19 });
-    expect(block.positionAt(code.indexOf("x()"))).toEqual({ line: 4, column: 4 });
+    expect(positionOf(block, "import")).toEqual({ line: 2, column: 19 });
+    expect(positionOf(block, "x()")).toEqual({ line: 4, column: 4 });
   });
 
   test("reports a body that is not code as a compile error at the comment", () => {

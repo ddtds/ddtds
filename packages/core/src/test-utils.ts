@@ -2,19 +2,34 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
-import { ANNOTATIONS } from "./annotations.ts";
-import { adapter } from "./codegen/test-utils.ts";
+import { ANNOTATIONS, type Annotation } from "./annotations.ts";
+import type { TestAdapter } from "./codegen/adapter.ts";
 import { planFence, type FenceOutcome } from "./codegen/plan.ts";
+import { typedImports } from "./config.ts";
+import { DocIndex, type Fence } from "./docs/docs.ts";
 import { DdtSession } from "./docs/session.ts";
 import { parseCodeFences, type CodeBlock } from "./fences/blocks.ts";
+import { DdtCompileError, type Position } from "./fences/compile-error.ts";
 import { isSourceFile } from "./fences/doc-kinds.ts";
 import { parseJsDocFences } from "./fences/jsdoc.ts";
+import { splitImportsAndBlock, type ParseableBlock, type PreparedBlock } from "./fences/parse.ts";
+import type { Lang } from "./languages.ts";
 
 export const ROOT = "/repo";
-export const GUIDE = "guide.md";
 export const PASSING = "expect(1).toBe(1);";
 export const FAILING = "expect(1).toBe(2);";
 export const SYNTAX_ERROR = "const = 1;";
+
+const testImports = typedImports<Record<string, unknown>>("test");
+const expectImports = typedImports<Record<string, unknown>>("expect");
+
+// these are unit tests and don't need to resolve
+export const adapter: TestAdapter = {
+  runtime: "@ddtds/test/runtime",
+  testImport: testImports("test"),
+  fenceImports: [expectImports("expect")],
+  module: "esm",
+};
 
 /** Writes `files` under a temporary directory, removed when the test finishes. */
 export function tempFixture(files: Record<string, string>): string {
@@ -73,9 +88,56 @@ export function memorySession(files: Record<string, string> = {}): {
   };
 }
 
-export function blockOf(source: string, path: string = GUIDE): CodeBlock {
+export function blockOf(source: string, path: string = "guide.md"): CodeBlock {
   const parse = isSourceFile(path) ? parseJsDocFences : parseCodeFences;
   return only(parse(source, path));
+}
+
+/** Where `text` first appears in the block's code, as a position in its doc */
+export function positionOf(block: CodeBlock, text: string): Position {
+  const offset = block.code.indexOf(text);
+  if (offset === -1) throw new Error(`${JSON.stringify(text)} is not in the block`);
+  return block.positionAt(offset);
+}
+
+/** The one fence an index finds in `t.md`, with its code starting on the line after `line` */
+export function fence(
+  code: string,
+  annotation: Annotation = ANNOTATIONS.RUN,
+  { lang = "ts", line = 3 }: { lang?: Lang; line?: number } = {},
+): Fence {
+  const doc = "/repo/docs/t.md";
+  const source = "\n".repeat(line - 1) + markdown(code, annotation, lang);
+  const index = DocIndex.fromSources(new Map([[doc, source]]), {
+    root: "/repo/docs",
+    moduleDir: "/repo/__doctests__",
+  });
+  return only(index.fences());
+}
+
+export function compileErrorOf(block: ParseableBlock): DdtCompileError {
+  try {
+    splitImportsAndBlock(block);
+  } catch (error) {
+    if (error instanceof DdtCompileError) return error;
+    throw error;
+  }
+  throw new Error("expected a compile error");
+}
+
+/** A fence whose parse fails with `cause` behind the compile error */
+export function failingWithCause(
+  f: Fence,
+  cause: unknown,
+): { fence: Fence; split: (block: ParseableBlock) => PreparedBlock } {
+  const { details } = compileErrorOf(blockOf(markdown(SYNTAX_ERROR)));
+  const error = new DdtCompileError(details, { cause });
+  return {
+    fence: f,
+    split: (): never => {
+      throw error;
+    },
+  };
 }
 
 /** What a fence's test does, decided before anything runs */

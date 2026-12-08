@@ -5,11 +5,10 @@ import { ANNOTATIONS, type Annotation } from "./annotations.ts";
 import { defaultDocsExclude, defaultDocsInclude } from "./config.ts";
 import { findDocs, resolveDocsOptions } from "./docs/discovery.ts";
 import { CodeBlock, parseCodeFences } from "./fences/blocks.ts";
-import { DdtCompileError } from "./fences/compile-error.ts";
 import { splitImportsAndBlock } from "./fences/parse.ts";
 import { isLang } from "./language-registry.ts";
 import type { Lang } from "./languages.ts";
-import { blockOf, markdown, only, tempFixture } from "./test-utils.ts";
+import { blockOf, compileErrorOf, markdown, only, tempFixture } from "./test-utils.ts";
 
 describe("parseBlocks", () => {
   test.each([
@@ -124,27 +123,11 @@ describe("parseBlocks: line numbers", () => {
 
 function block(
   code: string,
-  annotation: Annotation | null = null,
+  annotation: Annotation = ANNOTATIONS.RUN,
   line = 1,
   lang: Lang = "ts",
 ): CodeBlock {
-  return new CodeBlock({
-    code,
-    lang,
-    annotation,
-    path: "t.md",
-    rangeInText: { start: { line, column: 1 }, end: { line, column: 1 } },
-  });
-}
-
-function compileError(b: CodeBlock): DdtCompileError {
-  try {
-    splitImportsAndBlock(b);
-  } catch (error) {
-    if (error instanceof DdtCompileError) return error;
-    throw error;
-  }
-  throw new Error("expected a DdtCompileError");
+  return blockOf("\n".repeat(line - 1) + markdown(code, annotation, lang), "t.md");
 }
 
 function split(b: CodeBlock): { imports: string[]; body: string } {
@@ -194,7 +177,12 @@ describe("splitImportsAndBlock", () => {
   });
 
   test("parses tsrx with @tsrx/oxc", () => {
-    const b = block("import { x } from './x'\nfunction A() @{\n  <p>{x}</p>\n}", null, 1, "tsrx");
+    const b = block(
+      "import { x } from './x'\nfunction A() @{\n  <p>{x}</p>\n}",
+      undefined,
+      1,
+      "tsrx",
+    );
     expect(split(b)).toEqual({
       imports: ["import { x } from './x'"],
       body: "function A() @{\n  <p>{x}</p>\n}",
@@ -217,7 +205,7 @@ describe("splitImportsAndBlock", () => {
     };
     const messages: Record<string, string> = {};
     for (const [lang, code] of Object.entries(broken)) {
-      if (isLang(lang)) messages[lang] = compileError(block(code, null, 10, lang)).message;
+      if (isLang(lang)) messages[lang] = compileErrorOf(block(code, undefined, 10, lang)).message;
     }
     expect(messages).toMatchInlineSnapshot(`
       {
@@ -239,13 +227,13 @@ describe("splitImportsAndBlock", () => {
   test("adds the fence indent to columns", () => {
     const source = "- step one:\n\n  ```ts run\n  const = 1;\n  ```\n";
     const b = blockOf(source, "t.md");
-    expect(compileError(b).message).toMatchInlineSnapshot(
+    expect(compileErrorOf(b).message).toMatchInlineSnapshot(
       `"t.md:4:9 Unexpected token (ts block at line 3)"`,
     );
   });
 
   test("maps every label of a diagnostic to the doc", () => {
-    const { details } = compileError(blockOf(markdown("let x = 1;\nlet x = 2;"), "t.md"));
+    const { details } = compileErrorOf(blockOf(markdown("let x = 1;\nlet x = 2;"), "t.md"));
     const labels = only(details.diagnostics).labels.map(({ start, end }) => [start, end]);
     expect(labels).toEqual([
       [
@@ -260,7 +248,7 @@ describe("splitImportsAndBlock", () => {
   });
 
   test("keeps the raw parser error and names the parser", () => {
-    const { details } = compileError(blockOf(markdown("let x = 1;\nlet x = 2;"), "t.md"));
+    const { details } = compileErrorOf(blockOf(markdown("let x = 1;\nlet x = 2;"), "t.md"));
     expect(details.phase).toBe("parse");
     expect(details.parser).toMatchObject({ name: "ts", package: "oxc-parser" });
     expect(only(details.diagnostics).source).toBeDefined();
@@ -270,7 +258,7 @@ describe("splitImportsAndBlock", () => {
     ["<p>", "parse"],
     ["function A() @{", "parser-crash"],
   ])("reports broken tsrx %j as %s", (code, phase) => {
-    expect(compileError(block(code, null, 1, "tsrx")).details.phase).toBe(phase);
+    expect(compileErrorOf(block(code, undefined, 1, "tsrx")).details.phase).toBe(phase);
   });
 });
 

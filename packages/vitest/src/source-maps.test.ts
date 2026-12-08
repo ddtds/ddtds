@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { fence, fixture, GUIDE } from "@ddtds/test-utils";
+import { fence, fixture } from "@ddtds/test-utils";
 import { coverage, failures, locations } from "./test-utils.ts";
 
 const calc = {
@@ -105,7 +105,7 @@ test("failures point at the source file line that failed", async () => {
 
 test("fences indented in a list map to their columns", async () => {
   const guide = "1. Add:\n\n   ```ts run\n   const sum = 1 + 1;\n   expect(sum).toBe(3);\n   ```\n";
-  await using dir = fixture({ [GUIDE]: guide });
+  await using dir = fixture({ "guide.md": guide });
   expect(await failures(dir.root)).toMatchInlineSnapshot(`
     {
       "guide.md:3": {

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { ANNOTATIONS } from "@ddtds/core/fences";
-import { fence, fixture, GUIDE, PASSING, spawn } from "@ddtds/test-utils";
+import { fence, fixture, PASSING, spawn } from "@ddtds/test-utils";
 import { failures } from "./test-utils.ts";
 import { vitest } from "./e2e.ts";
 
@@ -9,7 +9,7 @@ const parserPosition = /^3:1: /;
 
 test("failures report the error the fence threw", async () => {
   await using dir = fixture({
-    [GUIDE]: `# Guide\n\n${fence("const a = 1;\nexpect(a).toBe(2);")}${fence('throw new TypeError("boom");')}`,
+    "guide.md": `# Guide\n\n${fence("const a = 1;\nexpect(a).toBe(2);")}${fence('throw new TypeError("boom");')}`,
   });
   expect(await failures(dir.root)).toMatchInlineSnapshot(`
     {
@@ -37,7 +37,7 @@ test("failures report the error the fence threw", async () => {
 
 test("compile failures point at the markdown", async () => {
   await using dir = fixture({
-    [GUIDE]: `# Guide\n\n${fence("const ok = 1;\nconst = 1;")}${fence("1;", ANNOTATIONS.COMPILE_FAIL)}`,
+    "guide.md": `# Guide\n\n${fence("const ok = 1;\nconst = 1;")}${fence("1;", ANNOTATIONS.COMPILE_FAIL)}`,
   });
   expect(await failures(dir.root)).toMatchInlineSnapshot(`
     {

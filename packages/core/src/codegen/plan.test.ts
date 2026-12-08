@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { ANNOTATIONS } from "../annotations.ts";
 import { planFence } from "./plan.ts";
 import { DdtCompileError } from "../fences/compile-error.ts";
-import { captureParseError, failingWithCause, fence } from "./test-utils.ts";
+import { compileErrorOf, failingWithCause, fence } from "../test-utils.ts";
 
 describe("planFence: run fences", () => {
   test("reports the runtime names the fence imports bind, not type-only ones", () => {
@@ -87,7 +87,7 @@ describe("planFence: compile errors", () => {
 });
 
 describe("planFence: type errors", () => {
-  const { details } = captureParseError(fence("const = 1;"));
+  const { details } = compileErrorOf(fence("const = 1;").block);
   const typeError = new DdtCompileError({ ...details, phase: "typecheck" });
 
   test("a type error in a run fence is a compile error", () => {

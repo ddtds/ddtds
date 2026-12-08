@@ -28,7 +28,6 @@ const emptyReport: Report = { outcomes: {}, failures: {} };
 
 export const PASSED = "passed";
 export const FAILED = "failed";
-export const GUIDE = "guide.md";
 export const PASSING = "expect(1).toBe(1);";
 export const FAILING = "expect(1).toBe(2);";
 

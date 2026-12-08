@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { ANNOTATIONS } from "../annotations.ts";
 import {
   FAILING,
-  GUIDE,
   PASSING,
   SYNTAX_ERROR,
   markdown,
@@ -17,7 +16,7 @@ const THROWING = 'throw new Error("boom");';
 const MISSING_IMPORT = 'import { x } from "missing-package";\nx;';
 
 /** The second fence of `doc(markdown(…), markdown(…))` starts on this line */
-const SECOND = `${GUIDE}:5`;
+const SECOND = `guide.md:5`;
 
 describe("which fences become tests", () => {
   const cases: [title: string, source: string, expected: Record<string, Planned>][] = [
@@ -88,7 +87,7 @@ describe("which fences become tests", () => {
   ];
 
   test.each(cases)("%s", (_title, source, expected) => {
-    expect(testsOf({ [GUIDE]: source })).toEqual(expected);
+    expect(testsOf({ "guide.md": source })).toEqual(expected);
   });
 });
 
@@ -143,7 +142,7 @@ describe("what each annotation makes of a fence", () => {
   ];
 
   test.each(cases)("%s", (_title, code, info, expected) => {
-    expect(Object.values(testsOf({ [GUIDE]: markdown(code, info) }))).toEqual([expected]);
+    expect(Object.values(testsOf({ "guide.md": markdown(code, info) }))).toEqual([expected]);
   });
 });
 

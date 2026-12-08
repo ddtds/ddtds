@@ -1,7 +1,7 @@
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { FAILING, fence, fixture, GUIDE, PASSED, PASSING, spawn } from "@ddtds/test-utils";
+import { FAILING, fence, fixture, PASSED, PASSING, spawn } from "@ddtds/test-utils";
 import { vitest } from "./e2e.ts";
 import { vitestVersion } from "./test-utils.ts";
 
@@ -14,7 +14,7 @@ describe.skipIf(vitestVersion.major < 5)("fs module cache", () => {
     await using cacheDir = fixture({});
     const cache = join(cacheDir.root, ".ddt-cache");
     await using ddt = spawn(vitest({ test: { fsModuleCache: true, fsModuleCachePath: cache } }), {
-      [GUIDE]: fence(PASSING),
+      "guide.md": fence(PASSING),
     });
 
     expect(await ddt.run()).toEqual({ "guide.md:1": PASSED });
@@ -29,7 +29,7 @@ describe.skipIf(vitestVersion.major < 5)("fs module cache", () => {
     await using cacheDir = fixture({});
     const cache = join(cacheDir.root, ".ddt-cache");
     await using ddt = spawn(vitest({ test: { fsModuleCache: true, fsModuleCachePath: cache } }), {
-      [GUIDE]: fence(PASSING),
+      "guide.md": fence(PASSING),
     });
 
     expect(await ddt.run()).toEqual({ "guide.md:1": PASSED });

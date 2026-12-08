@@ -1,10 +1,9 @@
 import { expect, test } from "vitest";
-import { blockOf } from "../test-utils.ts";
+import { adapter, blockOf, fence } from "../test-utils.ts";
 import { TraceMap, generatedPositionFor, originalPositionFor } from "@jridgewell/trace-mapping";
 import { docModule, fenceModule } from "./render-module.ts";
 import type { TestAdapter } from "./adapter.ts";
 import { typedImports } from "../config.ts";
-import { adapter, fence } from "./test-utils.ts";
 
 /** The 1-based line and text of the first generated line matching `matches` */
 function generatedLine(code: string, matches: (line: string) => boolean) {
@@ -54,7 +53,7 @@ test("a doc module imports even when the adapter's module type is require", () =
 test("a fence module maps its code back to the markdown", () => {
   const { code, map } = fenceModule(
     adapter,
-    fence("import { a } from './a';\na();", null, { line: 3 }),
+    fence("import { a } from './a';\na();", undefined, { line: 3 }),
   );
   expect(map.sources).toEqual(["/repo/docs/t.md"]);
   const traces = new TraceMap(JSON.parse(map.toString()));
@@ -86,7 +85,7 @@ test("a fence in a JSDoc comment maps each line to its own column in the file", 
     "}",
   ].join("\n");
   const block = blockOf(source, "src/a.ts");
-  const { code, map } = fenceModule(adapter, { ...fence("", null), block });
+  const { code, map } = fenceModule(adapter, { ...fence(""), block });
   const traces = new TraceMap(JSON.parse(map.toString()));
   const fileLines = source.split("\n");
   for (const name of ["first", "second", "third"]) {
@@ -99,7 +98,7 @@ test("a fence in a JSDoc comment maps each line to its own column in the file", 
 });
 
 test("a fence module embeds the doc for debuggers that cannot resolve the path", () => {
-  const { map } = fenceModule(adapter, fence("a();", null, { line: 3 }), "# Title\n");
+  const { map } = fenceModule(adapter, fence("a();", undefined, { line: 3 }), "# Title\n");
   expect(map.file).toBe("/repo/docs/t.md");
   expect(map.sourcesContent).toEqual(["# Title\n"]);
 });
@@ -113,15 +112,15 @@ test("a doc module names a test after its fence's title", () => {
 });
 
 test("a doc module loads each fence before it registers one test per fence", () => {
-  const first = fence("1;", null, { line: 3 });
-  const second = { ...fence("2;", null, { line: 9 }), id: "/repo/__doctests__/t_md_9.ts" };
+  const first = fence("1;", undefined, { line: 3 });
+  const second = fence("2;", undefined, { line: 9 });
   expect(docModule(adapter, "/repo/docs/t.md", [first, second]).code).toBe(
     [
       "import { test } from 'test';",
       "import { runtime } from '@ddtds/test/runtime';",
       "const fences = await runtime.loadFences([",
-      '  () => import("/repo/__doctests__/t_md_3.ts"),',
-      '  () => import("/repo/__doctests__/t_md_9.ts"),',
+      `  () => import("${first.id}"),`,
+      `  () => import("${second.id}"),`,
       "]);",
       'test("t.md:3", fences[0]);',
       'test("t.md:9", fences[1]);',
@@ -130,7 +129,7 @@ test("a doc module loads each fence before it registers one test per fence", () 
 });
 
 test("a doc module for a source file imports the file before its fences import it again", () => {
-  const first = { ...fence("1;", null, { line: 3 }), doc: "/repo/src/t.ts" };
+  const first = { ...fence("1;", undefined, { line: 3 }), doc: "/repo/src/t.ts" };
   const { code } = docModule(adapter, "/repo/src/t.ts", [first]);
   expect(code.split("\n").slice(0, 2)).toEqual([
     'import "/repo/src/t.ts";',
@@ -139,7 +138,9 @@ test("a doc module for a source file imports the file before its fences import i
 });
 
 test("a doc module maps each test call to its fence in the markdown", () => {
-  const { code, map } = docModule(adapter, "/repo/docs/t.md", [fence("1;", null, { line: 3 })]);
+  const { code, map } = docModule(adapter, "/repo/docs/t.md", [
+    fence("1;", undefined, { line: 3 }),
+  ]);
   expect(map.sources).toEqual(["/repo/docs/t.md"]);
   const traces = new TraceMap(JSON.parse(map.toString()));
   const { line } = generatedLine(code, (source) => source.startsWith("test("));
@@ -157,7 +158,7 @@ test("a doc module maps each test call to its fence in the markdown", () => {
 });
 
 test("a doc module embeds the doc for debuggers that cannot resolve the path", () => {
-  const { map } = docModule(adapter, "/repo/docs/t.md", [fence("1;", null, { line: 3 })], {
+  const { map } = docModule(adapter, "/repo/docs/t.md", [fence("1;", undefined, { line: 3 })], {
     source: "# Title\n",
   });
   expect(map.file).toBe("/repo/docs/t.md");

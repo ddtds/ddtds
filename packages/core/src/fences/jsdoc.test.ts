@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { blockOf, jsdoc, markdown } from "../test-utils.ts";
+import { blockOf, jsdoc, markdown, positionOf } from "../test-utils.ts";
 import { ANNOTATIONS } from "../annotations.ts";
 import type { Position } from "./compile-error.ts";
 import { DocIndex } from "../docs/docs.ts";
@@ -23,7 +23,7 @@ test("finds a fence in an indented JSDoc comment at its place in the file", () =
     start: { line: 5, column: 6 },
     end: { line: 7, column: 9 },
   });
-  expect(block.positionAt(block.code.indexOf("new"))).toEqual({ line: 6, column: 22 });
+  expect(positionOf(block, "new")).toEqual({ line: 6, column: 22 });
 });
 
 test("an index reads fences from JSDoc in source files", () => {
@@ -54,8 +54,7 @@ test("maps each line of a fence by its own prefix", () => {
     end: { line: 5, column: 7 },
   });
   expect(block.positionAt(0)).toEqual({ line: 3, column: 6 });
-  const second = block.code.indexOf("const b");
-  expect(block.positionAt(second)).toEqual({ line: 4, column: 7 });
+  expect(positionOf(block, "const b")).toEqual({ line: 4, column: 7 });
 });
 
 test("a fence opened on the first line of a comment is offset by the comment start", () => {
