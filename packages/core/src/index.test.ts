@@ -360,16 +360,18 @@ describe("findDocs", () => {
 });
 
 describe("resolveDocsOptions", () => {
-  test.each([{}, { include: [], exclude: [] }])("defaults %j", (options) => {
-    expect(resolveDocsOptions({ root: "/repo", ...options })).toEqual({
+  test("defaults unset options", () => {
+    expect(resolveDocsOptions({ root: "/repo" })).toEqual({
       root: "/repo",
       include: defaultDocsInclude,
       exclude: defaultDocsExclude,
     });
   });
 
-  test("keeps given values", () => {
-    const options = { root: "/repo", include: ["a.md"], exclude: ["b.md"] };
+  test.each([
+    { root: "/repo", include: ["a.md"], exclude: ["b.md"] },
+    { root: "/repo", include: [], exclude: [] },
+  ])("keeps given values %j", (options) => {
     expect(resolveDocsOptions(options)).toEqual(options);
   });
 });
