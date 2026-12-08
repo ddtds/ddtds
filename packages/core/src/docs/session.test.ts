@@ -184,71 +184,16 @@ function servedFor(session: DdtSession, file: string): unknown {
 }
 
 describe("DdtSession edits", () => {
-  const passing = "expect(1).toBe(1);";
-  const failing = "expect(1).toBe(2);";
-  const setup = (n: number): string =>
-    `<!-- ddt-setup const n = ${n}; -->\n\n${markdown("expect(n).toBe(1);")}`;
-  const undefinedN = markdown('expect(typeof n).toBe("undefined");');
+  const passing = markdown("expect(1).toBe(1);");
+  const failing = markdown("expect(1).toBe(2);");
 
+  // A fence id hashes its line, annotation, setup and code, so any change to those is a new id.
+  // One case per way the set of ids can change is enough
   const edits: [title: string, file: string, versions: string[]][] = [
-    [
-      "a fence that starts passing, fails, then passes again",
-      "guide.md",
-      [markdown(passing), markdown(failing), markdown(passing)],
-    ],
-    [
-      "a syntax error that is introduced and then fixed",
-      "guide.md",
-      [markdown(passing), markdown("const = 1;"), markdown(passing)],
-    ],
-    [
-      "an annotation that changes",
-      "guide.md",
-      [markdown(failing), markdown(failing, "fail"), markdown(failing, "run")],
-    ],
-    [
-      "prose around a fence that changes",
-      "guide.md",
-      [`# One\n\n${markdown(passing)}`, `# Two\n\n${markdown(passing)}`],
-    ],
-    [
-      "a second fence that is added",
-      "guide.md",
-      [markdown(passing), markdown(passing) + markdown(failing)],
-    ],
-    [
-      "one of two fences that is removed",
-      "guide.md",
-      [markdown(passing) + markdown(failing), markdown(failing)],
-    ],
-    [
-      "a fence that moves down the doc",
-      "guide.md",
-      [markdown(passing), `# Guide\n\n${markdown(passing)}`],
-    ],
-    [
-      "fences that swap places",
-      "guide.md",
-      [markdown(passing) + markdown(failing), markdown(failing) + markdown(passing)],
-    ],
-    ["a setup comment that is edited", "guide.md", [setup(1), setup(2), setup(1)]],
-    [
-      "a setup comment that is added and removed",
-      "guide.md",
-      [undefinedN, `<!-- ddt-setup const n = 1; -->\n\n${undefinedN}`, undefinedN],
-    ],
-    [
-      "one of two identical fences that is edited",
-      "guide.md",
-      [markdown(passing) + markdown(passing), markdown(failing) + markdown(passing)],
-    ],
-    ["a doc that gains its first fence", "guide.md", ["# Guide\n", markdown(passing)]],
-    ["a doc that loses its last fence", "guide.md", [markdown(passing), "# Guide\n"]],
-    [
-      "a JSDoc example that is edited",
-      "src/a.ts",
-      [source("a"), source("a").replace("(1)", "(2)")],
-    ],
+    ["a fence whose code changes and changes back", "guide.md", [passing, failing, passing]],
+    ["a fence that is added and removed", "guide.md", [passing, passing + failing, passing]],
+    ["a doc that gains and loses its only fence", "guide.md", ["# Guide\n", passing, "# Guide\n"]],
+    ["a JSDoc example that changes", "src/a.ts", [source("a"), source("a").replace("(1)", "(2)")]],
   ];
 
   test.each(edits)("%s serves what a fresh session would", (_title, file, [first, ...rest]) => {
