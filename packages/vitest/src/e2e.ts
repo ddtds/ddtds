@@ -1,6 +1,6 @@
 import {
-  emptyReport,
   prepareTypecheck,
+  ReportQueue,
   type Report,
   type Runner,
   type Watcher,
@@ -33,12 +33,10 @@ export function vitest(options: VitestRunnerOptions = {}): Runner {
       return reportOf(root, instance.state.getTestModules());
     },
     async watch(root, docs): Promise<Watcher> {
-      const runs: Report[] = [];
-      let waiting: (() => void) | undefined;
+      const runs = new ReportQueue("vitest");
       const reporter: Reporter = {
         onTestRunEnd(modules): void {
           runs.push(reportOf(root, modules));
-          waiting?.();
         },
       };
       const instance = await create(root, {
@@ -49,12 +47,8 @@ export function vitest(options: VitestRunnerOptions = {}): Runner {
       });
       await instance.start();
       return {
-        async next(): Promise<Report> {
-          if (runs.length === 0) {
-            await new Promise<void>((resolve) => (waiting = resolve));
-          }
-          return runs.shift() ?? emptyReport;
-        },
+        next: () => runs.next(),
+        discard: () => runs.discard(),
         async close(): Promise<void> {
           await instance.close();
         },
