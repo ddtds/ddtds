@@ -42,15 +42,17 @@ export const defaultDocsExclude: string[] = [
 
 export type DocsOptions = {
   /**
-   * Globs of docs to test, relative to the root. Replaces the defaults, spread {@link defaultDocsInclude} to extend them
+   * Globs of docs to test, relative to the root. Replaces the defaults when set
    *
    * @default ["**\/*.{md,mdx,ts,tsx,js,jsx,mts,cts,mjs,cjs}"]
+   * @see {@link defaultDocsInclude}
    */
   include?: string[];
   /**
-   * Globs of docs to skip, relative to the root. Replaces the defaults, spread {@link defaultDocsExclude} to extend them
+   * Globs of docs to skip, relative to the root. Replaces the defaults when set
    *
    * @default ["**\/node_modules/**", "**\/CHANGELOG.md", "**\/dist/**", "**\/*.d.ts", "**\/*.d.mts", "**\/*.d.cts"]
+   * @see {@link defaultDocsExclude}
    */
   exclude?: string[];
 };
