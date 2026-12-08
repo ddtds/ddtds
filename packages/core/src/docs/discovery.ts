@@ -9,8 +9,8 @@ export function findDocs(root: string, include: string[], exclude: string[]): st
 export function resolveDocsOptions({ root, include, exclude }: DocsConfig): Required<DocsConfig> {
   return {
     root,
-    include: include?.length ? include : defaultDocsInclude,
-    exclude: exclude?.length ? exclude : defaultDocsExclude,
+    include: include ?? defaultDocsInclude,
+    exclude: exclude ?? defaultDocsExclude,
   };
 }
 
