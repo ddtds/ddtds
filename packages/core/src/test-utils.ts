@@ -33,6 +33,15 @@ export function markdown(code: string, info: string = ANNOTATIONS.RUN, lang: Lan
   return `\`\`\`${lang} ${info}\n${code}\n\`\`\`\n`;
 }
 
+/** A source file with `text`, such as a `markdown` fence, in a JSDoc comment above `declaration` */
+export function jsdoc(text: string, declaration = "export {};"): string {
+  const lines = text
+    .trimEnd()
+    .split("\n")
+    .map((line) => (line === "" ? " *" : ` * ${line}`));
+  return ["/**", ...lines, " */", declaration, ""].join("\n");
+}
+
 /** The one item of `items`, failing the test when there are none or several */
 export function only<T>(items: Iterable<T>): T {
   const all = [...items];

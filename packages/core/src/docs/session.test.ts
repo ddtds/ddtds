@@ -7,6 +7,7 @@ import {
   PASSING,
   ROOT,
   defined,
+  jsdoc,
   markdown,
   memorySession,
   only,
@@ -18,10 +19,8 @@ import { DdtSession } from "./session.ts";
 const EDITED = "expect(2).toBe(2);";
 const GUIDE_PATH = join(ROOT, GUIDE);
 const NO_FENCES = "# Guide\n";
-
-function source(name: string): string {
-  return `/**\n * \`\`\`ts run\n * ${PASSING}\n * \`\`\`\n */\nexport const ${name} = 1;\n`;
-}
+/** A source file whose JSDoc holds one passing fence */
+const DOCUMENTED = jsdoc(markdown(PASSING));
 
 function docsOf(session: DdtSession, root: string): string[] {
   return Array.from(session.index.docs(), ([doc]) => doc.slice(root.length + 1)).toSorted();
@@ -50,10 +49,10 @@ describe("DdtSession.fromFiles", () => {
 
 describe("DdtSession.fromFiles source files", () => {
   const files = {
-    "src/a.ts": source("a"),
-    "src/b.ts": source("b"),
-    "dist/a.d.ts": source("built"),
-    "node_modules/pkg/index.js": source("dep"),
+    "src/a.ts": DOCUMENTED,
+    "src/b.ts": DOCUMENTED,
+    "dist/a.d.ts": DOCUMENTED,
+    "node_modules/pkg/index.js": DOCUMENTED,
   };
 
   test("scans source files by default, skipping dependencies and build output", () => {
@@ -186,7 +185,6 @@ function servedFor(session: DdtSession, file: string): Served {
 describe("DdtSession edits", () => {
   const passing = markdown(PASSING);
   const failing = markdown(FAILING);
-  const jsdoc = source("a");
 
   // A fence id hashes its line, annotation, setup and code, so any change to those is a new id.
   // One case per way the set of ids can change is enough
@@ -194,7 +192,7 @@ describe("DdtSession edits", () => {
     ["a fence whose code changes and changes back", GUIDE, [passing, failing, passing]],
     ["a fence that is added and removed", GUIDE, [passing, passing + failing, passing]],
     ["a doc that gains and loses its only fence", GUIDE, [NO_FENCES, passing, NO_FENCES]],
-    ["a JSDoc example that changes", "src/a.ts", [jsdoc, jsdoc.replace(PASSING, EDITED)]],
+    ["a JSDoc example that changes", "src/a.ts", [DOCUMENTED, jsdoc(markdown(EDITED))]],
   ];
 
   test.each(edits)("%s serves what a fresh session would", (_title, file, [first, ...rest]) => {
