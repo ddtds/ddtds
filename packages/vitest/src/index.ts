@@ -58,7 +58,6 @@ export function ddtPlugin({
       project = context.project;
       const { config } = context.project;
       config.include = [...config.include, ...docFiles()];
-      config.exclude = [...config.exclude, join(session.root, "__ddtds__", "**")];
     },
     configResolved(config) {
       vite.attach(config.logger);
