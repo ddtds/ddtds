@@ -1,8 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { blockOf, markdown, positionOf } from "../test-utils.ts";
+import { blockOf, jsdoc, markdown, positionOf } from "../test-utils.ts";
 import { splitImportsAndBlock } from "./parse.ts";
 
 const AT_COMMENT = /doc\.md:1:/;
+
+const DOCUMENTED_SETUP = jsdoc(
+  `<!-- ddt-setup import { x } from 'pkg' -->\n${markdown("x();")}`,
+  "export function f() {}",
+);
 
 const fence = (...lines: string[]): string => markdown(lines.join("\n"));
 
@@ -63,16 +68,7 @@ describe("ddt-setup comments above a fence", () => {
   });
 
   test("works in JSDoc comments", () => {
-    const source = [
-      "/**",
-      " * <!-- ddt-setup import { x } from 'pkg' -->",
-      " * ```ts run",
-      " * x();",
-      " * ```",
-      " */",
-      "export function f() {}",
-    ].join("\n");
-    const block = blockOf(source, "src/f.ts");
+    const block = blockOf(DOCUMENTED_SETUP, "src/f.ts");
     expect(splitImportsAndBlock(block).imports.map(String)).toEqual(["import { x } from 'pkg'"]);
   });
 
@@ -236,16 +232,7 @@ describe("ddt-setup comments above a fence", () => {
   });
 
   test("points setup positions in JSDoc at the comment in the file", () => {
-    const source = [
-      "/**",
-      " * <!-- ddt-setup import { x } from 'pkg' -->",
-      " * ```ts run",
-      " * x();",
-      " * ```",
-      " */",
-      "export function f() {}",
-    ].join("\n");
-    const block = blockOf(source, "src/f.ts");
+    const block = blockOf(DOCUMENTED_SETUP, "src/f.ts");
     expect(positionOf(block, "import")).toEqual({ line: 2, column: 19 });
     expect(positionOf(block, "x()")).toEqual({ line: 4, column: 4 });
   });

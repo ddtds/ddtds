@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { ANNOTATIONS } from "../annotations.ts";
 import { planFence } from "./plan.ts";
 import { DdtCompileError } from "../fences/compile-error.ts";
-import { compileErrorOf, failingWithCause, fence } from "../test-utils.ts";
+import { compileErrorOf, failingWithCause, fence, SYNTAX_ERROR } from "../test-utils.ts";
 
 describe("planFence: run fences", () => {
   test("reports the runtime names the fence imports bind, not type-only ones", () => {
@@ -39,13 +39,13 @@ describe("planFence: compile_fail fences", () => {
   });
 
   test("a parse error is the expected failure", () => {
-    expect(planFence(fence("const = 1;", ANNOTATIONS.COMPILE_FAIL))).toEqual({ tag: "emptyPass" });
+    expect(planFence(fence(SYNTAX_ERROR, ANNOTATIONS.COMPILE_FAIL))).toEqual({ tag: "emptyPass" });
   });
 });
 
 describe("planFence: compile errors", () => {
   test("a parse error in a run fence is a compile error with the parser's details", () => {
-    const outcome = planFence(fence("const = 1;"));
+    const outcome = planFence(fence(SYNTAX_ERROR));
     expect(outcome).toMatchObject({
       tag: "compileError",
       fileName: "/repo/docs/t.md",
@@ -87,7 +87,7 @@ describe("planFence: compile errors", () => {
 });
 
 describe("planFence: type errors", () => {
-  const { details } = compileErrorOf(fence("const = 1;").block);
+  const { details } = compileErrorOf(fence(SYNTAX_ERROR).block);
   const typeError = new DdtCompileError({ ...details, phase: "typecheck" });
 
   test("a type error in a run fence is a compile error", () => {

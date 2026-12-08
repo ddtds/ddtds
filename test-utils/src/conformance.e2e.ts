@@ -187,6 +187,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
   const passing = dialect.equal("1", "1");
   const failing = dialect.equal("1", "2");
   const throwingBody = 'throw new Error("boom");';
+  const syntaxError = "const = 1;";
   const isRequireDefined = (expected: "function" | "undefined"): string =>
     dialect.equal("typeof require", JSON.stringify(expected));
 
@@ -200,7 +201,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
       `# Guide\n\n${fence(`const sum: number = 1 + 1;\n${dialect.equal("sum", "2")}`)}${fence(failing)}`,
       { 3: PASSED, 8: FAILED },
     ],
-    ["a syntax error", fence("const = 1;"), { 1: FAILED }],
+    ["a syntax error", fence(syntaxError), { 1: FAILED }],
     ["a syntax error at runtime", fence('JSON.parse("{");'), { 1: FAILED }],
     ["an undeclared name", fence("missingFn();"), { 1: FAILED }],
     ["a missing static import", fence(missingPackage), { 1: FAILED }],
@@ -288,7 +289,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     ],
     [
       "a setup comment above a compile_fail fence that does not compile",
-      `<!-- ddt-setup const one = 1; -->\n\n${fence("const = 1;", ANNOTATIONS.COMPILE_FAIL)}`,
+      `<!-- ddt-setup const one = 1; -->\n\n${fence(syntaxError, ANNOTATIONS.COMPILE_FAIL)}`,
       { 3: PASSED },
     ],
     [
@@ -437,7 +438,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
       "a syntax error that is introduced and then fixed",
       [
         [fence(passing), { 1: PASSED }],
-        [fence("const = 1;"), { 1: FAILED }],
+        [fence(syntaxError), { 1: FAILED }],
         [fence(passing), { 1: PASSED }],
       ],
     ],
