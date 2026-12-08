@@ -57,11 +57,6 @@ test("passes include and exclude to discovery", async () => {
   `);
 });
 
-test("ignores stale generated files", async () => {
-  await using dir = fixture({ ...files, "__ddtds__/stale.test.ts": "" });
-  expect(await collect(dir.root)).not.toContain("__ddtds__/stale.test.ts");
-});
-
 test("resolves packages from the root for docs outside it", async () => {
   await using dir = fixture({
     "pkg/node_modules/local-dep/package.json": '{ "name": "local-dep", "main": "index.js" }',
@@ -96,8 +91,8 @@ test("forgets a doc whose file is gone before loading its test module again", as
   expect(await instance.vite.pluginContainer.load(id)).toBeNull();
 });
 
-test("keeps the user's test.exclude and still skips generated output", async () => {
-  await using dir = fixture({ ...files, "__ddtds__/stale.test.ts": "" });
+test("keeps the user's test.exclude", async () => {
+  await using dir = fixture(files);
   expect(await collect(dir.root, {}, { exclude: ["unit.test.ts"] })).toMatchInlineSnapshot(`
     [
       "guide.md",

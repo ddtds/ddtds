@@ -38,7 +38,6 @@ export const defaultDocsExclude: string[] = [
   "**/*.d.ts",
   "**/*.d.mts",
   "**/*.d.cts",
-  "**/__ddtds__/**",
 ];
 
 export type DocsOptions = {
