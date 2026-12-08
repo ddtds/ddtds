@@ -168,17 +168,25 @@ describe("DdtSession.refresh", () => {
     edit("guide.md", markdown("expect(2).toBe(2);"));
     session.refresh(join(ROOT, "guide.md"));
 
-    const [after] = session.index.fences();
-    expect(after).not.toBe(before);
-    expect(session.load(after!.id)?.code).toContain("expect(2).toBe(2);");
+    const after = [...session.index.fences()];
+    expect(after).not.toContain(before);
+    expect(after.map(({ id }) => session.load(id)?.code)).toEqual([
+      expect.stringContaining("expect(2).toBe(2);"),
+    ]);
   });
 });
 
+type Served = {
+  /** The code of the doc's test module, if it has one */
+  entry: string | undefined;
+  fences: [id: string, code: string | undefined][];
+};
+
 /** What a session serves for `file`: its test module and every fence module, by id */
-function servedFor(session: DdtSession, file: string): unknown {
+function servedFor(session: DdtSession, file: string): Served {
   const entry = session.entry(file);
   return {
-    entry: entry && session.load(entry)?.code,
+    entry: entry === undefined ? undefined : session.load(entry)?.code,
     fences: Array.from(session.index.fences(), ({ id }) => [id, session.load(id)?.code]),
   };
 }
@@ -189,7 +197,7 @@ describe("DdtSession edits", () => {
 
   // A fence id hashes its line, annotation, setup and code, so any change to those is a new id.
   // One case per way the set of ids can change is enough
-  const edits: [title: string, file: string, versions: string[]][] = [
+  const edits: [title: string, file: string, versions: [string, ...string[]]][] = [
     ["a fence whose code changes and changes back", "guide.md", [passing, failing, passing]],
     ["a fence that is added and removed", "guide.md", [passing, passing + failing, passing]],
     ["a doc that gains and loses its only fence", "guide.md", ["# Guide\n", passing, "# Guide\n"]],
@@ -197,7 +205,7 @@ describe("DdtSession edits", () => {
   ];
 
   test.each(edits)("%s serves what a fresh session would", (_title, file, [first, ...rest]) => {
-    const { session, edit } = memorySession({ [file]: first! });
+    const { session, edit } = memorySession({ [file]: first });
     for (const next of rest) {
       edit(file, next);
       session.refresh(join(ROOT, file));
