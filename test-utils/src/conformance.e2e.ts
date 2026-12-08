@@ -144,6 +144,8 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
   const isRequireDefined = (expected: "function" | "undefined"): string =>
     dialect.equal("typeof require", JSON.stringify(expected));
 
+  // Which fences become tests and what each annotation plans for them is tested in memory in
+  // core's tests.test.ts. These keep one case per outcome, and what only a running fence shows
   const docs: [title: string, doc: string, expected: Verdicts][] = [
     ["a passing fence", fence(passing), { "doc.md:1": PASSED }],
     ["a failing assertion", fence(failing), { "doc.md:1": FAILED }],
@@ -172,42 +174,6 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
       "a compile_fail fence that compiles",
       fence("1;", ANNOTATIONS.COMPILE_FAIL),
       { "doc.md:1": FAILED },
-    ],
-    [
-      "a compile_fail fence that throws once compiled",
-      fence('throw new Error("boom");', ANNOTATIONS.COMPILE_FAIL),
-      { "doc.md:1": FAILED },
-    ],
-    [
-      "a compile_fail fence that does not compile",
-      fence("const = 1;", ANNOTATIONS.COMPILE_FAIL),
-      { "doc.md:1": PASSED },
-    ],
-    [
-      "a compile_only fence that throws",
-      fence(throwingBody, ANNOTATIONS.COMPILE_ONLY),
-      { "doc.md:1": PASSED },
-    ],
-    [
-      "a compile_only fence that never ends",
-      fence("while (true) {}", ANNOTATIONS.COMPILE_ONLY),
-      { "doc.md:1": PASSED },
-    ],
-    [
-      "a compile_only fence with a failing assertion",
-      fence(failing, ANNOTATIONS.COMPILE_ONLY),
-      { "doc.md:1": PASSED },
-    ],
-    [
-      "a compile_only fence with a syntax error",
-      fence("const = 1;", ANNOTATIONS.COMPILE_ONLY),
-      { "doc.md:1": FAILED },
-    ],
-    // only typecheck resolves imports, since loading them would run them
-    [
-      "a compile_only fence with a missing import",
-      fence(missingPackage, ANNOTATIONS.COMPILE_ONLY),
-      { "doc.md:1": PASSED },
     ],
     [
       "a compile_only fence that does not run its code",
@@ -394,71 +360,16 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
   ];
 
   const parsing: [title: string, doc: string, expected: Verdicts][] = [
-    [
-      "an unclosed fence, which takes the rest of the doc as code",
-      `\`\`\`ts run\n${passing}\n\n## Next section\n`,
-      { "doc.md:1": FAILED },
-    ],
     ["a js fence", fence(passing, ANNOTATIONS.RUN, "js"), { "doc.md:1": PASSED }],
-    ["a javascript fence", fence(passing, ANNOTATIONS.RUN, "javascript"), { "doc.md:1": PASSED }],
-    ["a typescript fence", fence(passing, ANNOTATIONS.RUN, "typescript"), { "doc.md:1": PASSED }],
     [
       "a type error, which is not checked",
       fence(`const n: number = "a";\n${dialect.equal("n", '"a"')}`),
       { "doc.md:1": PASSED },
     ],
     [
-      "a fence that is skipped",
-      fence(failing, ANNOTATIONS.SKIP) + fence(passing),
-      { "doc.md:5": PASSED },
-    ],
-    [
-      "a fence with an unknown annotation",
-      fence(failing, "bogus") + fence(passing),
-      { "doc.md:5": PASSED },
-    ],
-    [
-      "a fence with other tools' words",
-      fence(passing, 'twoslash title="a run" {1} run'),
-      { "a run": PASSED },
-    ],
-    [
-      "a fence with only other tools' words",
-      fence(failing, "title=hi") + fence(passing),
-      { "doc.md:5": PASSED },
-    ],
-    [
-      "a failing fence with other tools' words",
-      fence(failing, "title=hi {1} fail"),
-      { hi: PASSED },
-    ],
-    [
-      "a compile_only fence with other tools' words",
-      fence(failing, "title=hi compile_only"),
-      { hi: PASSED },
-    ],
-    [
       "a fence titled as its test",
       fence(passing, 'title="adds numbers" run') + fence(passing, "title=two run"),
       { "adds numbers": PASSED, two: PASSED },
-    ],
-    [
-      "a failing fence titled as its test",
-      fence(failing, "title='does not work' run"),
-      { "does not work": FAILED },
-    ],
-    [
-      "a fence with two annotations",
-      fence(failing, "run fail") + fence(passing),
-      { "doc.md:5": PASSED },
-    ],
-    ["a fence without an annotation", fence(failing, "") + fence(passing), { "doc.md:5": PASSED }],
-    ["a fence in a blockquote", `> \`\`\`ts run\n> ${passing}\n> \`\`\`\n`, { "doc.md:1": PASSED }],
-    ["a fence in tildes", `~~~ts run\n${passing}\n~~~\n`, { "doc.md:1": PASSED }],
-    [
-      "a fence after an unclosed html tag",
-      `<div\n\n\`\`\`ts run\n${passing}\n\`\`\`\n`,
-      { "doc.md:3": PASSED },
     ],
   ];
 

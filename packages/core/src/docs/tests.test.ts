@@ -21,12 +21,12 @@ const SECOND = `${GUIDE}:5`;
 
 describe("which fences become tests", () => {
   const cases: [title: string, source: string, expected: Record<string, Planned>][] = [
-    ["a run fence", markdown(PASSING), { [`${GUIDE}:1`]: "runs" }],
-    ["a js fence", markdown(PASSING, ANNOTATIONS.RUN, "js"), { [`${GUIDE}:1`]: "runs" }],
+    ["a run fence", markdown(PASSING), { "guide.md:1": "runs" }],
+    ["a js fence", markdown(PASSING, ANNOTATIONS.RUN, "js"), { "guide.md:1": "runs" }],
     [
       "a typescript fence",
       markdown(PASSING, ANNOTATIONS.RUN, "typescript"),
-      { [`${GUIDE}:1`]: "runs" },
+      { "guide.md:1": "runs" },
     ],
     ["a fence in an unknown language", markdown(PASSING, ANNOTATIONS.RUN, "python"), {}],
     [
@@ -67,23 +67,23 @@ describe("which fences become tests", () => {
     [
       "a fence in a blockquote",
       `> \`\`\`ts run\n> ${PASSING}\n> \`\`\`\n`,
-      { [`${GUIDE}:1`]: "runs" },
+      { "guide.md:1": "runs" },
     ],
-    ["a fence in tildes", `~~~ts run\n${PASSING}\n~~~\n`, { [`${GUIDE}:1`]: "runs" }],
+    ["a fence in tildes", `~~~ts run\n${PASSING}\n~~~\n`, { "guide.md:1": "runs" }],
     [
       "a fence in a list",
       `- item\n\n  \`\`\`ts run\n  ${PASSING}\n  \`\`\`\n`,
-      { [`${GUIDE}:3`]: "runs" },
+      { "guide.md:3": "runs" },
     ],
     [
       "a fence after an unclosed html tag",
       `<div\n\n${markdown(PASSING)}`,
-      { [`${GUIDE}:3`]: "runs" },
+      { "guide.md:3": "runs" },
     ],
     [
       "an unclosed fence, which takes the rest of the doc as code",
       `\`\`\`ts run\n${PASSING}\n\n## Next section\n`,
-      { [`${GUIDE}:1`]: "fails to compile" },
+      { "guide.md:1": "fails to compile" },
     ],
   ];
 
