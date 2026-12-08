@@ -4,6 +4,9 @@ import { fence, fixture, spawn } from "@ddtds/test-utils";
 import { failures } from "./test-utils.ts";
 import { vitest } from "./e2e.ts";
 
+// the wording belongs to the MDX parser, so only the position is checked
+const parserPosition = /^3:1: /;
+
 test("failures report the error the fence threw", async () => {
   await using dir = fixture({
     "guide.md": `# Guide\n\n${fence("const a = 1;\nexpect(a).toBe(2);")}${fence('throw new TypeError("boom");')}`,
@@ -61,6 +64,5 @@ test("invalid MDX fails the run at the position the parser reports", async () =>
     "broken.mdx": "# Guide\n\n<!-- TODO: explain -->\n\n```ts run\nexpect(1).toBe(1);\n```\n",
     "fine.md": fence("expect(1).toBe(1);"),
   });
-  // the wording belongs to the MDX parser, so only the position is checked
-  await expect(ddt.run()).rejects.toThrow(/^3:1: /);
+  await expect(ddt.run()).rejects.toThrow(parserPosition);
 });
