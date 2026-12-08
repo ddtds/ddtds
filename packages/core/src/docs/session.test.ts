@@ -15,11 +15,9 @@ import {
 } from "../test-utils.ts";
 import { DdtSession } from "./session.ts";
 
-/** Fence code that passes, and differs from `PASSING`, to stand for an edit */
 const EDITED = "expect(2).toBe(2);";
 const GUIDE_PATH = join(ROOT, GUIDE);
 const NO_FENCES = "# Guide\n";
-/** A source file whose JSDoc holds one passing fence */
 const DOCUMENTED = jsdoc(markdown(PASSING));
 
 function docsOf(session: DdtSession, root: string): string[] {
@@ -168,12 +166,10 @@ describe("DdtSession.refresh", () => {
 });
 
 type Served = {
-  /** The code of the doc's test module, if it has one */
   entry: string | undefined;
   fences: [id: string, code: string | undefined][];
 };
 
-/** What a session serves for `file`: its test module and every fence module, by id */
 function servedFor(session: DdtSession, file: string): Served {
   const entry = session.entry(file);
   return {

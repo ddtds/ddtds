@@ -26,9 +26,7 @@ const TRAILING_NEWLINE = /\n$/;
 
 const emptyReport: Report = { outcomes: {}, failures: {} };
 
-/** The outcome of a test that passed */
 export const PASSED = "passed";
-/** The outcome of a test that failed, when the reason does not matter */
 export const FAILED = "failed";
 
 export type Mode = "run" | "watch";
@@ -63,16 +61,13 @@ export class Lines extends EventEmitter {
 }
 
 export type Watcher = {
-  /** The report of the next run, or an error if none arrives in time */
   next(): Promise<Report>;
-  /** Forgets reports no one has asked for, so the next one comes from a later run */
   discard(): void;
   close(): Promise<void>;
 };
 
 const RERUN_TIMEOUT = 20_000;
 
-/** The reports of a watched runner, in order, for a `Watcher` to hand out one run at a time */
 export class ReportQueue {
   readonly #name: string;
   readonly #details: () => string;
