@@ -42,7 +42,7 @@ export const defaultDocsExclude: string[] = [
 
 export type DocsOptions = {
   /**
-   * Globs of docs to test, relative to the root
+   * Globs of docs to test, relative to the root. Replaces the defaults, spread `defaultDocsInclude` to extend them
    *
    * @default ["**\/*.{md,mdx,ts,tsx,js,jsx,mts,cts,mjs,cjs}"]
    */
