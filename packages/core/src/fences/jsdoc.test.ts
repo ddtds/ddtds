@@ -1,13 +1,12 @@
 import { describe, expect, test } from "vitest";
+import { blockOf, jsdoc, markdown, positionOf } from "../test-utils.ts";
 import { ANNOTATIONS } from "../annotations.ts";
 import type { Position } from "./compile-error.ts";
 import { DocIndex } from "../docs/docs.ts";
 import { parseJsDocFences } from "./jsdoc.ts";
 
-test("finds code fences in JSDoc comments at their place in the file", () => {
+test("finds a fence in an indented JSDoc comment at its place in the file", () => {
   const source = [
-    "// not a doc comment: ```ts run",
-    "/* not JSDoc either */",
     "export class Counter {",
     "  /**",
     "   * Increments.",
@@ -19,38 +18,17 @@ test("finds code fences in JSDoc comments at their place in the file", () => {
     "  increment(): void {}",
     "}",
   ].join("\n");
-  const blocks = parseJsDocFences(source, "src/counter.ts");
-  expect(blocks.map(({ details: { range, contents } }) => ({ range, contents })))
-    .toMatchInlineSnapshot(`
-      [
-        {
-          "contents": "const counter = new Counter();",
-          "range": {
-            "end": {
-              "column": 9,
-              "line": 9,
-            },
-            "start": {
-              "column": 6,
-              "line": 7,
-            },
-          },
-        },
-      ]
-    `);
-  expect(blocks[0]?.positionAt(6)).toMatchInlineSnapshot(`
-    {
-      "column": 12,
-      "line": 8,
-    }
-  `);
+  const block = blockOf(source, "src/counter.ts");
+  expect(block.details.range).toEqual({
+    start: { line: 5, column: 6 },
+    end: { line: 7, column: 9 },
+  });
+  expect(positionOf(block, "new")).toEqual({ line: 6, column: 22 });
 });
 
 test("an index reads fences from JSDoc in source files", () => {
   const index = DocIndex.fromSources(
-    new Map([
-      ["/repo/src/one.ts", "/**\n * ```ts run\n * 1;\n * ```\n */\nexport const one = 1;\n"],
-    ]),
+    new Map([["/repo/src/one.ts", jsdoc(markdown("1;"), "export const one = 1;")]]),
     { root: "/repo", moduleDir: "/repo/__ddtds__" },
   );
   expect(Array.from(index.fences(), ({ id, block }) => `${id} ${block.line}`))
@@ -70,21 +48,28 @@ test("maps each line of a fence by its own prefix", () => {
     " * ```",
     " */",
   ].join("\n");
-  const [block] = parseJsDocFences(source, "src/odd.ts");
-  expect(block?.details.range).toEqual({
+  const block = blockOf(source, "src/odd.ts");
+  expect(block.details.range).toEqual({
     start: { line: 2, column: 4 },
     end: { line: 5, column: 7 },
   });
-  expect(block?.positionAt(0)).toEqual({ line: 3, column: 6 });
-  const second = block!.code.indexOf("const b");
-  expect(block?.positionAt(second)).toEqual({ line: 4, column: 7 });
+  expect(block.positionAt(0)).toEqual({ line: 3, column: 6 });
+  expect(positionOf(block, "const b")).toEqual({ line: 4, column: 7 });
+});
+
+test("takes one star off each line, so further stars are code", () => {
+  const source = ["/**", " * ```ts run", " ** a;", " *** b;", " * ```", " */"].join("\n");
+  expect(blockOf(source, "src/stars.ts").code).toMatchInlineSnapshot(`
+    "* a;
+    ** b;"
+  `);
 });
 
 test("a fence opened on the first line of a comment is offset by the comment start", () => {
   const source = "const x = 1; /** ```ts run\n * f();\n * ```\n */";
-  const [block] = parseJsDocFences(source, "src/first.ts");
-  expect(block?.details.range.start).toEqual({ line: 1, column: 18 });
-  expect(block?.positionAt(0)).toEqual({ line: 2, column: 4 });
+  const block = blockOf(source, "src/first.ts");
+  expect(block.details.range.start).toEqual({ line: 1, column: 18 });
+  expect(block.positionAt(0)).toEqual({ line: 2, column: 4 });
 });
 
 /** The character in `source` at a 1 indexed position */
@@ -158,6 +143,7 @@ const cases: Record<string, string[]> = {
     " *   ```",
     " */",
   ],
+  "banner comment": ["/*****", " * ```ts run", " * const a = 1;", " * ```", " *****/"],
   "tilde fence": ["/**", " * ~~~ts run", " * const a = 1;", " * ~~~", " */"],
   "blank lines in the fence": [
     "/**",
@@ -235,6 +221,11 @@ describe("what is not a JSDoc fence", () => {
   test("comment-like text inside strings and templates", () => {
     expect(parseJsDocFences(`const s = ${JSON.stringify(fence)};`, "a.ts")).toEqual([]);
     expect(parseJsDocFences(`const s = \`\n${fence}\`;`, "a.ts")).toEqual([]);
+  });
+
+  test("a block comment that is not JSDoc, and line comments", () => {
+    expect(parseJsDocFences(fence.replace("/**", "/*"), "a.ts")).toEqual([]);
+    expect(parseJsDocFences("// ```ts run\n// const a = 1;\n// ```\n", "a.ts")).toEqual([]);
   });
 
   test("a skipped fence", () => {

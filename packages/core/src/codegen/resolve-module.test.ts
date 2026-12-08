@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { parseCodeFences } from "../fences/blocks.ts";
+import { ANNOTATIONS } from "../annotations.ts";
+import { isSourceFile } from "../fences/doc-kinds.ts";
+import { blockOf, jsdoc, markdown } from "../test-utils.ts";
 import { splitImportsAndBlock } from "../fences/parse.ts";
 import { resolveModule } from "./resolve-module.ts";
 
 function resolve(lang: string, code: string, file = "doc.md", fallback: "esm" | "cjs" = "esm") {
-  const [block] = parseCodeFences(`\`\`\`${lang} run\n${code}\n\`\`\`\n`, file);
-  if (!block) throw new Error("no block");
+  const fence = markdown(code, ANNOTATIONS.RUN, lang);
+  const block = blockOf(isSourceFile(file) ? jsdoc(fence) : fence, file);
   const { syntax } = splitImportsAndBlock(block);
   return resolveModule(block, { syntax, fallback });
 }

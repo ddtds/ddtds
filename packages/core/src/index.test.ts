@@ -5,11 +5,10 @@ import { ANNOTATIONS, type Annotation } from "./annotations.ts";
 import { defaultDocsExclude, defaultDocsInclude } from "./config.ts";
 import { findDocs, resolveDocsOptions } from "./docs/discovery.ts";
 import { CodeBlock, parseCodeFences } from "./fences/blocks.ts";
-import { DdtCompileError } from "./fences/compile-error.ts";
 import { splitImportsAndBlock } from "./fences/parse.ts";
 import { isLang } from "./language-registry.ts";
 import type { Lang } from "./languages.ts";
-import { tempFixture } from "./test-utils.ts";
+import { blockOf, compileErrorOf, markdown, only, tempFixture } from "./test-utils.ts";
 
 describe("parseBlocks", () => {
   test.each([
@@ -97,7 +96,7 @@ describe("CodeBlock.outputExtension", () => {
     ["jsx", "tsx"],
     ["tsrx", "tsrx"],
   ] as const)("lang=%j → outputExtension=%j", (lang, ext) => {
-    expect(block("x", ANNOTATIONS.RUN, 1, lang).outputExtension).toBe(ext);
+    expect(block("x", ANNOTATIONS.RUN, { lang }).outputExtension).toBe(ext);
   });
 });
 
@@ -124,27 +123,10 @@ describe("parseBlocks: line numbers", () => {
 
 function block(
   code: string,
-  annotation: Annotation | null = null,
-  line = 1,
-  lang: Lang = "ts",
+  annotation: Annotation = ANNOTATIONS.RUN,
+  { line = 1, lang = "ts" }: { line?: number; lang?: Lang } = {},
 ): CodeBlock {
-  return new CodeBlock({
-    code,
-    lang,
-    annotation,
-    path: "t.md",
-    rangeInText: { start: { line, column: 1 }, end: { line, column: 1 } },
-  });
-}
-
-function compileError(b: CodeBlock): DdtCompileError {
-  try {
-    splitImportsAndBlock(b);
-  } catch (error) {
-    if (error instanceof DdtCompileError) return error;
-    throw error;
-  }
-  throw new Error("expected a DdtCompileError");
+  return blockOf("\n".repeat(line - 1) + markdown(code, annotation, lang), "t.md");
 }
 
 function split(b: CodeBlock): { imports: string[]; body: string } {
@@ -194,7 +176,9 @@ describe("splitImportsAndBlock", () => {
   });
 
   test("parses tsrx with @tsrx/oxc", () => {
-    const b = block("import { x } from './x'\nfunction A() @{\n  <p>{x}</p>\n}", null, 1, "tsrx");
+    const b = block("import { x } from './x'\nfunction A() @{\n  <p>{x}</p>\n}", ANNOTATIONS.RUN, {
+      lang: "tsrx",
+    });
     expect(split(b)).toEqual({
       imports: ["import { x } from './x'"],
       body: "function A() @{\n  <p>{x}</p>\n}",
@@ -217,7 +201,8 @@ describe("splitImportsAndBlock", () => {
     };
     const messages: Record<string, string> = {};
     for (const [lang, code] of Object.entries(broken)) {
-      if (isLang(lang)) messages[lang] = compileError(block(code, null, 10, lang)).message;
+      if (isLang(lang))
+        messages[lang] = compileErrorOf(block(code, ANNOTATIONS.RUN, { line: 10, lang })).message;
     }
     expect(messages).toMatchInlineSnapshot(`
       {
@@ -238,89 +223,41 @@ describe("splitImportsAndBlock", () => {
 
   test("adds the fence indent to columns", () => {
     const source = "- step one:\n\n  ```ts run\n  const = 1;\n  ```\n";
-    const [b] = parseCodeFences(source, "t.md");
-    expect(b && compileError(b).message).toMatchInlineSnapshot(
+    const b = blockOf(source, "t.md");
+    expect(compileErrorOf(b).message).toMatchInlineSnapshot(
       `"t.md:4:9 Unexpected token (ts block at line 3)"`,
     );
   });
 
-  test("keeps every label and the raw parser error", () => {
-    const source = "# Guide\n\n```ts run\nlet x = 1;\nlet x = 2;\n```\n";
-    const [b] = parseCodeFences(source, "t.md");
-    const error = b && compileError(b);
-    expect(error?.message).toMatchInlineSnapshot(
-      `"t.md:4:5 Identifier \`x\` has already been declared (ts block at line 3)"`,
-    );
-    expect(error?.details).toMatchInlineSnapshot(
-      {
-        parser: { version: expect.any(String) },
-        diagnostics: [{ source: expect.any(Object) }],
-      },
-      `
-      {
-        "block": {
-          "annotation": "run",
-          "contents": "let x = 1;
-      let x = 2;",
-          "file": "t.md",
-          "lang": "ts",
-          "range": {
-            "end": {
-              "column": 4,
-              "line": 6,
-            },
-            "start": {
-              "column": 1,
-              "line": 3,
-            },
-          },
-        },
-        "diagnostics": [
-          {
-            "labels": [
-              {
-                "end": {
-                  "column": 6,
-                  "line": 4,
-                },
-                "message": "\`x\` has already been declared here",
-                "start": {
-                  "column": 5,
-                  "line": 4,
-                },
-              },
-              {
-                "end": {
-                  "column": 6,
-                  "line": 5,
-                },
-                "message": "It can not be redeclared here",
-                "start": {
-                  "column": 5,
-                  "line": 5,
-                },
-              },
-            ],
-            "message": "Identifier \`x\` has already been declared",
-            "source": Any<Object>,
-          },
-        ],
-        "parser": {
-          "name": "ts",
-          "package": "oxc-parser",
-          "version": Any<String>,
-        },
-        "phase": "parse",
-      }
-    `,
-    );
+  test("maps every label of a diagnostic to the doc", () => {
+    const { details } = compileErrorOf(blockOf(markdown("let x = 1;\nlet x = 2;"), "t.md"));
+    const labels = only(details.diagnostics).labels.map(({ start, end }) => [start, end]);
+    expect(labels).toEqual([
+      [
+        { line: 2, column: 5 },
+        { line: 2, column: 6 },
+      ],
+      [
+        { line: 3, column: 5 },
+        { line: 3, column: 6 },
+      ],
+    ]);
+  });
+
+  test("keeps the raw parser error and names the parser", () => {
+    const { details } = compileErrorOf(blockOf(markdown("let x = 1;\nlet x = 2;"), "t.md"));
+    expect(details.phase).toBe("parse");
+    expect(details.parser).toMatchObject({ name: "ts", package: "oxc-parser" });
+    expect(only(details.diagnostics).source).toBeDefined();
   });
 
   test.each([
     ["<p>", "parse"],
     ["function A() @{", "parser-crash"],
   ])("reports broken tsrx %j as %s", (code, phase) => {
-    expect(compileError(block(code, null, 1, "tsrx")).details.phase).toBe(phase);
+    expect(compileErrorOf(block(code, ANNOTATIONS.RUN, { lang: "tsrx" })).details.phase).toBe(
+      phase,
+    );
   });
 });
 

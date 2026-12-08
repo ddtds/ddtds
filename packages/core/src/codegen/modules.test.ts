@@ -1,11 +1,10 @@
 import { expect, test } from "vitest";
+import { ANNOTATIONS } from "../annotations.ts";
+import { adapter, blockOf, fence } from "../test-utils.ts";
 import { TraceMap, generatedPositionFor, originalPositionFor } from "@jridgewell/trace-mapping";
 import { docModule, fenceModule } from "./render-module.ts";
-import { parseCodeFences } from "../fences/blocks.ts";
-import { parseJsDocFences } from "../fences/jsdoc.ts";
 import type { TestAdapter } from "./adapter.ts";
 import { typedImports } from "../config.ts";
-import { adapter, fence } from "./test-utils.ts";
 
 /** The 1-based line and text of the first generated line matching `matches` */
 function generatedLine(code: string, matches: (line: string) => boolean) {
@@ -23,40 +22,35 @@ const cjs: TestAdapter = {
 };
 
 test("a fence module default-exports its function after the imports", () => {
-  expect(fenceModule(adapter, fence("import { a } from './a';\na();")).code).toBe(
-    [
-      "import { expect } from 'expect';",
-      "import { a } from './a';",
-      "export default async () => {",
-      "  a();",
-      "};",
-    ].join("\n"),
-  );
+  expect(fenceModule(adapter, fence("import { a } from './a';\na();")).code).toMatchInlineSnapshot(`
+    "import { expect } from 'expect';
+    import { a } from './a';
+    export default async () => {
+      a();
+    };"
+  `);
 });
 
 test("a fence module is CommonJS when the adapter's module type is require", () => {
-  expect(fenceModule(cjs, fence("const { a } = require('./a');\na();")).code).toBe(
-    [
-      "const { expect } = require('expect');",
-      "module.exports = async () => {",
-      "  const { a } = require('./a');",
-      "  a();",
-      "};",
-    ].join("\n"),
-  );
+  expect(fenceModule(cjs, fence("const { a } = require('./a');\na();")).code)
+    .toMatchInlineSnapshot(`
+    "const { expect } = require('expect');
+    module.exports = async () => {
+      const { a } = require('./a');
+      a();
+    };"
+  `);
 });
 
 test("a doc module imports even when the adapter's module type is require", () => {
-  expect(docModule(cjs, "/repo/docs/t.md", [fence("a();")]).code).toContain(
+  const one = fence("a();");
+  expect(docModule(cjs, one.doc, [one]).code).toContain(
     "import { runtime } from '@ddtds/test/runtime';",
   );
 });
 
 test("a fence module maps its code back to the markdown", () => {
-  const { code, map } = fenceModule(
-    adapter,
-    fence("import { a } from './a';\na();", null, { line: 3 }),
-  );
+  const { code, map } = fenceModule(adapter, fence("import { a } from './a';\na();"));
   expect(map.sources).toEqual(["/repo/docs/t.md"]);
   const traces = new TraceMap(JSON.parse(map.toString()));
   const { line, text } = generatedLine(code, (source) => source.includes("a();"));
@@ -86,8 +80,8 @@ test("a fence in a JSDoc comment maps each line to its own column in the file", 
     "   */",
     "}",
   ].join("\n");
-  const [block] = parseJsDocFences(source, "src/a.ts");
-  const { code, map } = fenceModule(adapter, { ...fence("", null), block: block! });
+  const block = blockOf(source, "src/a.ts");
+  const { code, map } = fenceModule(adapter, { ...fence(""), block });
   const traces = new TraceMap(JSON.parse(map.toString()));
   const fileLines = source.split("\n");
   for (const name of ["first", "second", "third"]) {
@@ -100,38 +94,36 @@ test("a fence in a JSDoc comment maps each line to its own column in the file", 
 });
 
 test("a fence module embeds the doc for debuggers that cannot resolve the path", () => {
-  const { map } = fenceModule(adapter, fence("a();", null, { line: 3 }), "# Title\n");
+  const { map } = fenceModule(adapter, fence("a();"), "# Title\n");
   expect(map.file).toBe("/repo/docs/t.md");
   expect(map.sourcesContent).toEqual(["# Title\n"]);
 });
 
 test("a doc module names a test after its fence's title", () => {
-  const [block] = parseCodeFences("```ts title='say \"hi\"' run\n1;\n```\n", "t.md");
-  const titled = { ...fence("1;"), block: block! };
-  expect(docModule(adapter, "/repo/docs/t.md", [titled]).code).toContain(
+  const block = blockOf("```ts title='say \"hi\"' run\n1;\n```\n", "t.md");
+  const titled = { ...fence("1;"), block };
+  expect(docModule(adapter, titled.doc, [titled]).code).toContain(
     'test("say \\"hi\\"", fences[0]);',
   );
 });
 
 test("a doc module loads each fence before it registers one test per fence", () => {
-  const first = fence("1;", null, { line: 3 });
-  const second = { ...fence("2;", null, { line: 9 }), id: "/repo/__doctests__/t_md_9.ts" };
-  expect(docModule(adapter, "/repo/docs/t.md", [first, second]).code).toBe(
-    [
-      "import { test } from 'test';",
-      "import { runtime } from '@ddtds/test/runtime';",
-      "const fences = await runtime.loadFences([",
-      '  () => import("/repo/__doctests__/t_md_3.ts"),',
-      '  () => import("/repo/__doctests__/t_md_9.ts"),',
-      "]);",
-      'test("t.md:3", fences[0]);',
-      'test("t.md:9", fences[1]);',
-    ].join("\n"),
-  );
+  const first = fence("1;");
+  const second = fence("2;", ANNOTATIONS.RUN, { line: 9 });
+  expect(docModule(adapter, first.doc, [first, second]).code).toMatchInlineSnapshot(`
+    "import { test } from 'test';
+    import { runtime } from '@ddtds/test/runtime';
+    const fences = await runtime.loadFences([
+      () => import("/repo/__doctests__/t.md_3_b41e6c30.ts"),
+      () => import("/repo/__doctests__/t.md_9_e9e30e7e.ts"),
+    ]);
+    test("t.md:3", fences[0]);
+    test("t.md:9", fences[1]);"
+  `);
 });
 
 test("a doc module for a source file imports the file before its fences import it again", () => {
-  const first = { ...fence("1;", null, { line: 3 }), doc: "/repo/src/t.ts" };
+  const first = { ...fence("1;"), doc: "/repo/src/t.ts" };
   const { code } = docModule(adapter, "/repo/src/t.ts", [first]);
   expect(code.split("\n").slice(0, 2)).toEqual([
     'import "/repo/src/t.ts";',
@@ -140,7 +132,8 @@ test("a doc module for a source file imports the file before its fences import i
 });
 
 test("a doc module maps each test call to its fence in the markdown", () => {
-  const { code, map } = docModule(adapter, "/repo/docs/t.md", [fence("1;", null, { line: 3 })]);
+  const one = fence("1;");
+  const { code, map } = docModule(adapter, one.doc, [one]);
   expect(map.sources).toEqual(["/repo/docs/t.md"]);
   const traces = new TraceMap(JSON.parse(map.toString()));
   const { line } = generatedLine(code, (source) => source.startsWith("test("));
@@ -158,7 +151,8 @@ test("a doc module maps each test call to its fence in the markdown", () => {
 });
 
 test("a doc module embeds the doc for debuggers that cannot resolve the path", () => {
-  const { map } = docModule(adapter, "/repo/docs/t.md", [fence("1;", null, { line: 3 })], {
+  const one = fence("1;");
+  const { map } = docModule(adapter, one.doc, [one], {
     source: "# Title\n",
   });
   expect(map.file).toBe("/repo/docs/t.md");

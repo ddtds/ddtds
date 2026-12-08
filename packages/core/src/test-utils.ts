@@ -2,16 +2,34 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
-import { ANNOTATIONS } from "./annotations.ts";
-import { adapter } from "./codegen/test-utils.ts";
+import { ANNOTATIONS, type Annotation } from "./annotations.ts";
+import type { TestAdapter } from "./codegen/adapter.ts";
+import { planFence, type FenceOutcome } from "./codegen/plan.ts";
+import { typedImports } from "./config.ts";
+import { DocIndex, type Fence } from "./docs/docs.ts";
 import { DdtSession } from "./docs/session.ts";
+import { parseCodeFences, type CodeBlock } from "./fences/blocks.ts";
+import { DdtCompileError, type Position } from "./fences/compile-error.ts";
+import { isSourceFile } from "./fences/doc-kinds.ts";
+import { parseJsDocFences } from "./fences/jsdoc.ts";
+import { splitImportsAndBlock, type ParseableBlock } from "./fences/parse.ts";
 import type { Lang } from "./languages.ts";
 
 export const ROOT = "/repo";
-export const GUIDE = "guide.md";
 export const PASSING = "expect(1).toBe(1);";
 export const FAILING = "expect(1).toBe(2);";
 export const SYNTAX_ERROR = "const = 1;";
+
+const testImports = typedImports<Record<string, unknown>>("test");
+const expectImports = typedImports<Record<string, unknown>>("expect");
+
+// these are unit tests and don't need to resolve
+export const adapter: TestAdapter = {
+  runtime: "@ddtds/test/runtime",
+  testImport: testImports("test"),
+  fenceImports: [expectImports("expect")],
+  module: "esm",
+};
 
 /** Writes `files` under a temporary directory, removed when the test finishes. */
 export function tempFixture(files: Record<string, string>): string {
@@ -24,7 +42,11 @@ export function tempFixture(files: Record<string, string>): string {
   return root;
 }
 
-export function markdown(code: string, info: string = ANNOTATIONS.RUN, lang: Lang = "ts"): string {
+export function markdown(
+  code: string,
+  info: string = ANNOTATIONS.RUN,
+  lang: string = "ts",
+): string {
   return `\`\`\`${lang} ${info}\n${code}\n\`\`\`\n`;
 }
 
@@ -64,4 +86,74 @@ export function memorySession(files: Record<string, string> = {}): {
       contents.set(join(ROOT, file), content);
     },
   };
+}
+
+export function blockOf(source: string, path: string = "guide.md"): CodeBlock {
+  const parse = isSourceFile(path) ? parseJsDocFences : parseCodeFences;
+  return only(parse(source, path));
+}
+
+/** Where `text` first appears in the block's code, as a position in its doc */
+export function positionOf(block: CodeBlock, text: string): Position {
+  const offset = block.code.indexOf(text);
+  if (offset === -1) throw new Error(`${JSON.stringify(text)} is not in the block`);
+  return block.positionAt(offset);
+}
+
+/** The one fence an index finds in `t.md`, with its code starting on the line after `line` */
+export function fence(
+  code: string,
+  annotation: Annotation = ANNOTATIONS.RUN,
+  { lang = "ts", line = 3 }: { lang?: Lang; line?: number } = {},
+): Fence {
+  const doc = "/repo/docs/t.md";
+  const source = "\n".repeat(line - 1) + markdown(code, annotation, lang);
+  const index = DocIndex.fromSources(new Map([[doc, source]]), {
+    root: "/repo/docs",
+    moduleDir: "/repo/__doctests__",
+  });
+  return only(index.fences());
+}
+
+export function compileErrorOf(block: ParseableBlock): DdtCompileError {
+  try {
+    splitImportsAndBlock(block);
+  } catch (error) {
+    if (error instanceof DdtCompileError) return error;
+    throw error;
+  }
+  throw new Error("expected a compile error");
+}
+
+/** What a fence's test does, decided before anything runs */
+export type Planned =
+  | "runs"
+  | "expects a throw"
+  | "fails to compile"
+  | "misses its compile error"
+  | "passes without running";
+
+const NOT_RUN = {
+  compileError: "fails to compile",
+  missingCompileError: "misses its compile error",
+  emptyPass: "passes without running",
+} as const satisfies Record<Exclude<FenceOutcome["tag"], "run">, Planned>;
+
+function planned(outcome: FenceOutcome): Planned {
+  if (outcome.tag === "run") return outcome.shouldFail ? "expects a throw" : "runs";
+  return NOT_RUN[outcome.tag];
+}
+
+/** The tests a runner would get from one doc, by the line of each fence, or by title for a titled fence */
+export function testsOf(
+  source: string,
+  path: string = "guide.md",
+): Record<number | string, Planned> {
+  const { session } = memorySession({ [path]: source });
+  return Object.fromEntries(
+    Array.from(session.index.fences(), (fence) => [
+      fence.block.title ?? fence.block.line,
+      planned(planFence(fence)),
+    ]),
+  );
 }

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { emitFence } from "./emit.ts";
-import { adapter, captureParseError, fence } from "./test-utils.ts";
+import { adapter, compileErrorOf, fence, SYNTAX_ERROR } from "../test-utils.ts";
 
-const details = captureParseError(fence("const = 1;")).details;
+const details = compileErrorOf(fence(SYNTAX_ERROR).block).details;
 
 const runtimeImport = "import { runtime } from '@ddtds/test/runtime';";
 

@@ -1,16 +1,18 @@
 import { describe, expect, test } from "vitest";
-import { markdown } from "../test-utils.ts";
-import { parseCodeFences } from "./blocks.ts";
-import { parseJsDocFences } from "./jsdoc.ts";
+import { blockOf, jsdoc, markdown, positionOf } from "../test-utils.ts";
 import { splitImportsAndBlock } from "./parse.ts";
 
 const AT_COMMENT = /doc\.md:1:/;
 
+const DOCUMENTED_SETUP = jsdoc(
+  `<!-- ddt-setup import { x } from 'pkg' -->\n${markdown("x();")}`,
+  "export function f() {}",
+);
+
 const fence = (...lines: string[]): string => markdown(lines.join("\n"));
 
 function split(source: string, path = "doc.md") {
-  const [block] = parseCodeFences(source, path);
-  if (!block) throw new Error("no fence");
+  const block = blockOf(source, path);
   const { imports, body } = splitImportsAndBlock(block);
   return { block, imports: imports.map(String), body: body.map(String) };
 }
@@ -66,19 +68,8 @@ describe("ddt-setup comments above a fence", () => {
   });
 
   test("works in JSDoc comments", () => {
-    const source = [
-      "/**",
-      " * <!-- ddt-setup import { x } from 'pkg' -->",
-      " * ```ts run",
-      " * x();",
-      " * ```",
-      " */",
-      "export function f() {}",
-    ].join("\n");
-    const [block] = parseJsDocFences(source, "src/f.ts");
-    expect(block && splitImportsAndBlock(block).imports.map(String)).toEqual([
-      "import { x } from 'pkg'",
-    ]);
+    const block = blockOf(DOCUMENTED_SETUP, "src/f.ts");
+    expect(splitImportsAndBlock(block).imports.map(String)).toEqual(["import { x } from 'pkg'"]);
   });
 
   test.each([
@@ -101,21 +92,21 @@ describe("ddt-setup comments above a fence", () => {
   });
 
   test("does not read comments inside the fence", () => {
-    const [block] = parseCodeFences(fence("<!-- ddt-setup const a = 1; -->"), "doc.md");
-    expect(block?.code).toBe("<!-- ddt-setup const a = 1; -->");
+    const block = blockOf(fence("<!-- ddt-setup const a = 1; -->"), "doc.md");
+    expect(block.code).toBe("<!-- ddt-setup const a = 1; -->");
   });
 
   test("keeps the fence as the block contents and range", () => {
-    const [block] = parseCodeFences(
+    const block = blockOf(
       ["<!-- ddt-setup const a = 1; -->", fence("run(a);")].join("\n"),
       "doc.md",
     );
-    expect(block?.details.contents).toBe("run(a);");
-    expect(block?.line).toBe(2);
+    expect(block.details.contents).toBe("run(a);");
+    expect(block.line).toBe(2);
   });
 
   test("points positions in the setup at the comment", () => {
-    const [block] = parseCodeFences(
+    const block = blockOf(
       [
         "<!-- ddt-setup",
         "const a = 1;",
@@ -125,14 +116,13 @@ describe("ddt-setup comments above a fence", () => {
       ].join("\n"),
       "doc.md",
     );
-    const code = block?.code ?? "";
-    expect(block?.positionAt(code.indexOf("const a"))).toEqual({ line: 2, column: 1 });
-    expect(block?.positionAt(code.indexOf("const b"))).toEqual({ line: 4, column: 16 });
-    expect(block?.positionAt(code.indexOf("run"))).toEqual({ line: 6, column: 1 });
+    expect(positionOf(block, "const a")).toEqual({ line: 2, column: 1 });
+    expect(positionOf(block, "const b")).toEqual({ line: 4, column: 16 });
+    expect(positionOf(block, "run")).toEqual({ line: 6, column: 1 });
   });
 
   test("joins each setup body and the fence code with one newline", () => {
-    const [block] = parseCodeFences(
+    const block = blockOf(
       [
         "<!-- ddt-setup const a = 1; -->",
         "<!-- ddt-setup const b = 2; -->",
@@ -140,16 +130,16 @@ describe("ddt-setup comments above a fence", () => {
       ].join("\n"),
       "doc.md",
     );
-    expect(block?.code).toBe(" const a = 1; \n const b = 2; \nuse(a, b);");
+    expect(block.code).toBe(" const a = 1; \n const b = 2; \nuse(a, b);");
   });
 
   test("keeps the fence code unchanged without setup", () => {
-    const [block] = parseCodeFences(fence("one();", "two();"), "doc.md");
-    expect(block?.code).toBe("one();\ntwo();");
+    const block = blockOf(fence("one();", "two();"), "doc.md");
+    expect(block.code).toBe("one();\ntwo();");
   });
 
   test("maps every line of a multi line setup and the fence", () => {
-    const [block] = parseCodeFences(
+    const block = blockOf(
       [
         "text",
         "",
@@ -162,27 +152,26 @@ describe("ddt-setup comments above a fence", () => {
       ].join("\n"),
       "doc.md",
     );
-    const lines = (block?.code ?? "").split("\n");
-    const at = (needle: string) => {
-      const line = lines.findIndex((candidate) => candidate.includes(needle));
-      return block?.zeroBasedPositionAt(line, lines[line]?.indexOf(needle) ?? -1);
-    };
-    expect(at("const a")).toEqual({ line: 3, column: 0 });
-    expect(at("const b")).toEqual({ line: 4, column: 0 });
-    expect(at("const c")).toEqual({ line: 6, column: 15 });
-    expect(at("one")).toEqual({ line: 8, column: 0 });
-    expect(at("two")).toEqual({ line: 9, column: 0 });
+    expect(
+      ["const a", "const b", "const c", "one", "two"].map((text) => positionOf(block, text)),
+    ).toEqual([
+      { line: 4, column: 1 },
+      { line: 5, column: 1 },
+      { line: 7, column: 16 },
+      { line: 9, column: 1 },
+      { line: 10, column: 1 },
+    ]);
   });
 
   test("an empty setup comment adds nothing that moves the fence", () => {
-    const [block] = parseCodeFences(["<!-- ddt-setup -->", fence("run();")].join("\n"), "doc.md");
-    const { body } = (block && splitImportsAndBlock(block)) ?? { body: [] };
+    const block = blockOf(["<!-- ddt-setup -->", fence("run();")].join("\n"), "doc.md");
+    const { body } = splitImportsAndBlock(block);
     expect(body.map(String)).toEqual(["run();"]);
-    expect(block?.positionAt(block.code.indexOf("run"))).toEqual({ line: 3, column: 1 });
+    expect(positionOf(block, "run")).toEqual({ line: 3, column: 1 });
   });
 
   test("keeps the container indent on later lines of a setup in a list", () => {
-    const [block] = parseCodeFences(
+    const block = blockOf(
       [
         "- item",
         "",
@@ -195,25 +184,24 @@ describe("ddt-setup comments above a fence", () => {
       ].join("\n"),
       "doc.md",
     );
-    const code = block?.code ?? "";
-    expect(block?.positionAt(code.indexOf("const a"))).toEqual({ line: 4, column: 3 });
-    expect(block?.positionAt(code.indexOf("use"))).toEqual({ line: 7, column: 3 });
+    expect(positionOf(block, "const a")).toEqual({ line: 4, column: 3 });
+    expect(positionOf(block, "use")).toEqual({ line: 7, column: 3 });
   });
 
   test("points positions at the code when the comment is indented by up to three spaces", () => {
-    const [block] = parseCodeFences(
+    const block = blockOf(
       ["   <!-- ddt-setup const a = 1; -->", fence("run(a);")].join("\n"),
       "doc.md",
     );
-    expect(block?.positionAt(block.code.indexOf("const a"))).toEqual({ line: 1, column: 19 });
+    expect(positionOf(block, "const a")).toEqual({ line: 1, column: 19 });
   });
 
   test("points positions at the code when the marker is on a later line than the opening", () => {
-    const [block] = parseCodeFences(
+    const block = blockOf(
       ["<!--", "ddt-setup const a = 1;", "-->", fence("run(a);")].join("\n"),
       "doc.md",
     );
-    expect(block?.positionAt(block.code.indexOf("const a"))).toEqual({ line: 2, column: 11 });
+    expect(positionOf(block, "const a")).toEqual({ line: 2, column: 11 });
   });
 
   test("ignores a comment followed by text on its line", () => {
@@ -236,35 +224,21 @@ describe("ddt-setup comments above a fence", () => {
   });
 
   test("points positions in an MDX setup at the comment", () => {
-    const [block] = parseCodeFences(
+    const block = blockOf(
       ["{/* ddt-setup const a = 1; */}", fence("run(a);")].join("\n"),
       "doc.mdx",
     );
-    const code = block?.code ?? "";
-    expect(block?.positionAt(code.indexOf("const a"))).toEqual({ line: 1, column: 15 });
+    expect(positionOf(block, "const a")).toEqual({ line: 1, column: 15 });
   });
 
   test("points setup positions in JSDoc at the comment in the file", () => {
-    const source = [
-      "/**",
-      " * <!-- ddt-setup import { x } from 'pkg' -->",
-      " * ```ts run",
-      " * x();",
-      " * ```",
-      " */",
-      "export function f() {}",
-    ].join("\n");
-    const [block] = parseJsDocFences(source, "src/f.ts");
-    const code = block?.code ?? "";
-    expect(block?.positionAt(code.indexOf("import"))).toEqual({ line: 2, column: 19 });
-    expect(block?.positionAt(code.indexOf("x()"))).toEqual({ line: 4, column: 4 });
+    const block = blockOf(DOCUMENTED_SETUP, "src/f.ts");
+    expect(positionOf(block, "import")).toEqual({ line: 2, column: 19 });
+    expect(positionOf(block, "x()")).toEqual({ line: 4, column: 4 });
   });
 
   test("reports a body that is not code as a compile error at the comment", () => {
-    const [block] = parseCodeFences(
-      ["<!-- ddt-setup const = ; -->", fence("run();")].join("\n"),
-      "doc.md",
-    );
-    expect(() => block && splitImportsAndBlock(block)).toThrowError(AT_COMMENT);
+    const block = blockOf(["<!-- ddt-setup const = ; -->", fence("run();")].join("\n"), "doc.md");
+    expect(() => splitImportsAndBlock(block)).toThrowError(AT_COMMENT);
   });
 });

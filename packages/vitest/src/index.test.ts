@@ -1,7 +1,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { fence, fixture } from "@ddtds/test-utils";
+import { FAILING, fence, fixture, PASSED, PASSING } from "@ddtds/test-utils";
 import { collect, create, logs } from "./test-utils.ts";
 import { vitest } from "./e2e.ts";
 import { defaultGlobals, vitestImports } from "./adapter.ts";
@@ -64,23 +64,23 @@ test("resolves packages from the root for docs outside it", async () => {
     "docs/guide.md": fence('import { one } from "local-dep";\nexpect(one).toBe(1);'),
   });
   const { outcomes } = await vitest().run(join(dir.root, "pkg"), ["../docs/guide.md"]);
-  expect(outcomes).toEqual({ "../docs/guide.md:1": "passed" });
+  expect(outcomes).toEqual({ "../docs/guide.md:1": PASSED });
 });
 
 test("refreshes a changed doc before loading its test module again", async () => {
-  await using dir = fixture({ "guide.md": fence("expect(1).toBe(1);") });
+  await using dir = fixture({ "guide.md": fence(PASSING) });
   await using instance = await create(dir.root, { plugin: { include: ["guide.md"] } });
 
   const doc = join(dir.root, "guide.md");
   const id = `${doc}?ddtds`;
   const before = await instance.vite.pluginContainer.load(id);
-  writeFileSync(doc, fence("expect(1).toBe(2);"));
+  writeFileSync(doc, fence(FAILING));
 
   expect(await instance.vite.pluginContainer.load(id)).not.toEqual(before);
 });
 
 test("forgets a doc whose file is gone before loading its test module again", async () => {
-  await using dir = fixture({ "guide.md": fence("expect(1).toBe(1);") });
+  await using dir = fixture({ "guide.md": fence(PASSING) });
   await using instance = await create(dir.root, { plugin: { include: ["guide.md"] } });
 
   const doc = join(dir.root, "guide.md");
@@ -103,7 +103,7 @@ test("keeps the user's test.exclude", async () => {
 
 test("logs through Vite's logger, which Vitest keeps at warn unless configured", async () => {
   await using dir = fixture({
-    "guide.md": fence("expect(1).toBe(1);"),
+    "guide.md": fence(PASSING),
     "bad.md": "```ts run fail\n1;\n```\n",
   });
   expect(await logs(dir.root, { logLevel: "info" })).toMatchInlineSnapshot(`
@@ -121,7 +121,7 @@ test("logs through Vite's logger, which Vitest keeps at warn unless configured",
 });
 
 const globalsFiles = {
-  "expect.md": fence("expect(1).toBe(1);"),
+  "expect.md": fence(PASSING),
   "vi.md": fence("expect(typeof vi.fn).toBe('function');"),
   "describe.md": fence("expect(typeof describe).toBe('function');"),
   "reimports.md": fence(
@@ -135,14 +135,14 @@ test.each([
     name: "extended",
     globals: [...defaultGlobals, vitestImports("describe")],
     project: false,
-    describe: "passed",
+    describe: PASSED,
   },
-  { name: "project wide", globals: undefined, project: true, describe: "passed" },
+  { name: "project wide", globals: undefined, project: true, describe: PASSED },
   {
     name: "extended and project wide",
     globals: [...defaultGlobals, vitestImports("describe")],
     project: true,
-    describe: "passed",
+    describe: PASSED,
   },
 ])("$name globals", async ({ globals, project, describe }) => {
   await using dir = fixture(globalsFiles);
@@ -151,10 +151,10 @@ test.each([
     Object.keys(globalsFiles),
   );
   expect(outcomes).toEqual({
-    "expect.md:1": "passed",
-    "vi.md:1": "passed",
+    "expect.md:1": PASSED,
+    "vi.md:1": PASSED,
     "describe.md:1": describe,
-    "reimports.md:1": "passed",
+    "reimports.md:1": PASSED,
   });
 });
 
@@ -168,7 +168,7 @@ test("empty globals inject nothing", async () => {
     "expect.md:1": "ReferenceError",
     "vi.md:1": "ReferenceError",
     "describe.md:1": "ReferenceError",
-    "reimports.md:1": "passed",
+    "reimports.md:1": PASSED,
   });
 });
 
@@ -179,9 +179,9 @@ test("empty globals leave vitest's own globals to the project", async () => {
     Object.keys(globalsFiles),
   );
   expect(outcomes).toEqual({
-    "expect.md:1": "passed",
-    "vi.md:1": "passed",
-    "describe.md:1": "passed",
-    "reimports.md:1": "passed",
+    "expect.md:1": PASSED,
+    "vi.md:1": PASSED,
+    "describe.md:1": PASSED,
+    "reimports.md:1": PASSED,
   });
 });

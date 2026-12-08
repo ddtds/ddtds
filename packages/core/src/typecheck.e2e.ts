@@ -35,6 +35,7 @@ const missingTsconfig = /typecheck needs a tsconfig\.json/;
 const missingTypeScript = /typecheck needs "typescript" installed/;
 const fence = (code: string, annotation = "run", lang = "ts"): string =>
   `\`\`\`${lang} ${annotation}\n${code}\n\`\`\`\n`;
+const TYPE_ERROR = "const count: number = 'one';";
 const typescript = dirname(
   createRequire(import.meta.url).resolve(`typescript${major}/package.json`),
 );
@@ -176,7 +177,7 @@ describe(`TypeScript ${major}`, () => {
     assert.equal(session.typeErrors(), session.typeErrors());
 
     const guide = join(root, "guide.md");
-    writeFileSync(guide, [fence("const count: number = 'one';"), clean].join("\n"));
+    writeFileSync(guide, [fence(TYPE_ERROR), clean].join("\n"));
     session.refresh(guide);
     assert.deepEqual(failing(), [1]);
 
@@ -189,11 +190,11 @@ describe(`TypeScript ${major}`, () => {
     const root = project(
       [
         fence('/** @type {number} */\nconst count = "one";', "run", "js"),
-        fence("const count: number = 'one';", "run", "json"),
-        fence("const count: number = 'one';"),
-        fence("const count: number = 'one';", "run", "mts"),
-        fence("const count: number = 'one';", "run", "cts"),
-        fence("const count: number = 'one';", "run", "typescript"),
+        fence(TYPE_ERROR, "run", "json"),
+        fence(TYPE_ERROR),
+        fence(TYPE_ERROR, "run", "mts"),
+        fence(TYPE_ERROR, "run", "cts"),
+        fence(TYPE_ERROR, "run", "typescript"),
       ].join("\n"),
     );
     assert.deepEqual(await errorLines(root), {
@@ -211,7 +212,7 @@ describe(`TypeScript ${major}`, () => {
         "{/* ddt-setup const root: number = 'one'; */}",
         "",
         fence("expect(root).toBe(1);"),
-        fence("const count: number = 'one';"),
+        fence(TYPE_ERROR),
       ].join("\n"),
     });
     assert.deepEqual(await errorLines(root), { 3: 1, 7: 8 });
@@ -246,31 +247,33 @@ describe("unsupported installs", () => {
 });
 
 describe("fence annotations", () => {
-  const bad = "const count: number = 'one';";
-
   test("skipped and unannotated fences are not checked", async () => {
     const root = project(
-      [fence(bad, "skip"), "```ts\n" + bad + "\n```\n", fence(bad, "compile_only")].join("\n"),
+      [
+        fence(TYPE_ERROR, "skip"),
+        "```ts\n" + TYPE_ERROR + "\n```\n",
+        fence(TYPE_ERROR, "compile_only"),
+      ].join("\n"),
     );
     assert.deepEqual(await errorLines(root), { 9: 10 });
   });
 
   test("a fence with a type error fails to compile", () => {
-    assert.match(loadFence(checked(project(fence(bad)))), compileErrorModule);
+    assert.match(loadFence(checked(project(fence(TYPE_ERROR)))), compileErrorModule);
   });
 
   test("a session without typecheck does not need typescript", () => {
-    const session = DdtSession.fromFiles(adapter, { root: project(fence(bad), {}, "none") });
+    const session = DdtSession.fromFiles(adapter, { root: project(fence(TYPE_ERROR), {}, "none") });
     assert.doesNotMatch(loadFence(session), compileErrorModule);
   });
 
   test("loading a doc module does not need typescript", () => {
-    const session = checked(project(fence(bad), {}, "none"));
+    const session = checked(project(fence(TYPE_ERROR), {}, "none"));
     assert.ok(session.load(session.entry("guide.md") ?? ""));
   });
 
   test("a doc without ts fences does not need typescript", () => {
-    const root = project(fence(bad, "run", "js"), {}, "none");
+    const root = project(fence(TYPE_ERROR, "run", "js"), {}, "none");
     assert.equal(checked(root).typeErrors().size, 0);
   });
 });

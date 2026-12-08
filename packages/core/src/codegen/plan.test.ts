@@ -1,8 +1,16 @@
 import { describe, expect, test } from "vitest";
 import { ANNOTATIONS } from "../annotations.ts";
-import { planFence } from "./plan.ts";
+import { planFence, type FenceOutcome } from "./plan.ts";
 import { DdtCompileError } from "../fences/compile-error.ts";
-import { captureParseError, failingWithCause, fence } from "./test-utils.ts";
+import { compileErrorOf, fence, SYNTAX_ERROR } from "../test-utils.ts";
+
+/** Plans a fence whose parse fails with `cause` behind the compile error */
+function planFailingWith(cause: unknown): FenceOutcome {
+  const error = new DdtCompileError(compileErrorOf(fence(SYNTAX_ERROR).block).details, { cause });
+  return planFence(fence("1;"), (): never => {
+    throw error;
+  });
+}
 
 describe("planFence: run fences", () => {
   test("reports the runtime names the fence imports bind, not type-only ones", () => {
@@ -39,13 +47,13 @@ describe("planFence: compile_fail fences", () => {
   });
 
   test("a parse error is the expected failure", () => {
-    expect(planFence(fence("const = 1;", ANNOTATIONS.COMPILE_FAIL))).toEqual({ tag: "emptyPass" });
+    expect(planFence(fence(SYNTAX_ERROR, ANNOTATIONS.COMPILE_FAIL))).toEqual({ tag: "emptyPass" });
   });
 });
 
 describe("planFence: compile errors", () => {
   test("a parse error in a run fence is a compile error with the parser's details", () => {
-    const outcome = planFence(fence("const = 1;"));
+    const outcome = planFence(fence(SYNTAX_ERROR));
     expect(outcome).toMatchObject({
       tag: "compileError",
       fileName: "/repo/docs/t.md",
@@ -56,21 +64,17 @@ describe("planFence: compile errors", () => {
 
   test("an Error cause keeps its name, message, code, and stack", () => {
     const cause = Object.assign(new TypeError("crashed"), { code: "E_CRASH" });
-    const failed = failingWithCause(fence("1;"), cause);
-    const outcome = planFence(failed.fence, failed.split);
-    expect(outcome).toMatchObject({
+    expect(planFailingWith(cause)).toMatchObject({
       tag: "compileError",
       cause: { name: "TypeError", message: "crashed", code: "E_CRASH", stack: cause.stack },
     });
-    const plainFailure = failingWithCause(fence("1;"), new Error("crashed"));
-    const plain = planFence(plainFailure.fence, plainFailure.split);
-    expect(plain).toMatchObject({ cause: { name: "Error", message: "crashed", code: undefined } });
+    expect(planFailingWith(new Error("crashed"))).toMatchObject({
+      cause: { name: "Error", message: "crashed", code: undefined },
+    });
   });
 
   test("a non-Error cause is inspected so it serializes", () => {
-    const failed = failingWithCause(fence("1;"), "boom");
-    const outcome = planFence(failed.fence, failed.split);
-    expect(outcome).toMatchObject({
+    expect(planFailingWith("boom")).toMatchObject({
       tag: "compileError",
       cause: { name: "UnknownCause", message: "'boom'" },
     });
@@ -87,7 +91,7 @@ describe("planFence: compile errors", () => {
 });
 
 describe("planFence: type errors", () => {
-  const { details } = captureParseError(fence("const = 1;"));
+  const { details } = compileErrorOf(fence(SYNTAX_ERROR).block);
   const typeError = new DdtCompileError({ ...details, phase: "typecheck" });
 
   test("a type error in a run fence is a compile error", () => {
@@ -100,6 +104,17 @@ describe("planFence: type errors", () => {
   test("a type error is the expected failure of a compile_fail fence", () => {
     expect(planFence(fence("1;", ANNOTATIONS.COMPILE_FAIL), undefined, typeError)).toEqual({
       tag: "emptyPass",
+    });
+  });
+
+  test("a parser crash is not the expected failure of a compile_fail fence", () => {
+    const crash = new DdtCompileError({ ...details, phase: "parser-crash" });
+    const crashing = (): never => {
+      throw crash;
+    };
+    expect(planFence(fence("1;", ANNOTATIONS.COMPILE_FAIL), crashing)).toMatchObject({
+      tag: "compileError",
+      details: { phase: "parser-crash" },
     });
   });
 });
