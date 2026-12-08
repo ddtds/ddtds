@@ -28,20 +28,44 @@ function sessionOver(root: string): DdtSession {
   return DdtSession.fromFiles(adapter, { root });
 }
 
+function guideOnDisk(): { root: string; session: DdtSession } {
+  const root = tempFixture({ [GUIDE]: markdown(PASSING) });
+  return { root, session: sessionOver(root) };
+}
+
 describe("DdtSession.fromFiles", () => {
-  test("indexes each doc and serves both its doc and fence modules", () => {
-    const root = tempFixture({ [GUIDE]: markdown(PASSING) });
-    const session = sessionOver(root);
-    const fence = only(session.index.fences());
+  test("indexes each doc under the root", () => {
+    const { root, session } = guideOnDisk();
 
     expect(session.index.root).toBe(root);
     expect(docsOf(session, root)).toEqual([GUIDE]);
-    expect(session.index.hasDoc(join(root, GUIDE))).toBe(true);
-    expect(session.index.fence(fence.id)).toBe(fence);
+  });
+
+  test("serves a doc's test module and its fence module", () => {
+    const { session } = guideOnDisk();
+    const fence = only(session.index.fences());
+
     expect(session.load(defined(session.entry(GUIDE)))?.code).toContain(`test("${GUIDE}:1"`);
     expect(session.load(fence.id)?.code).toContain(PASSING);
+  });
+
+  test("serves nothing for the doc file itself or a missing doc", () => {
+    const { root, session } = guideOnDisk();
+
     expect(session.load(join(root, GUIDE))).toBeUndefined();
     expect(session.entry("missing.md")).toBeUndefined();
+  });
+});
+
+describe("DdtSession.open", () => {
+  test("serves any doc it is asked about, and nothing else", () => {
+    const root = tempFixture({ [GUIDE]: markdown(PASSING), "notes.json": markdown(PASSING) });
+    const session = DdtSession.open(adapter, root);
+
+    const entry = defined(session.entry(GUIDE));
+    expect(session.isEntry(entry)).toBe(true);
+    expect(session.isEntry(join(root, GUIDE))).toBe(false);
+    expect(session.entry("notes.json")).toBeUndefined();
   });
 });
 
@@ -141,6 +165,16 @@ describe("DdtSession.refresh", () => {
     expect(session.index.hasDoc(notADoc)).toBe(false);
     session.refresh(notADoc);
     expect(session.entry(notADoc)).toBeUndefined();
+  });
+
+  test("leaves a source file it was not given alone, even with fences", () => {
+    const { session, edit } = memorySession({ [GUIDE]: markdown(PASSING) });
+    const source = join(ROOT, "src/a.ts");
+    edit("src/a.ts", DOCUMENTED);
+
+    session.refresh(source);
+    expect(session.index.hasDoc(source)).toBe(false);
+    expect(session.entry(source)).toBeUndefined();
   });
 
   test("keeps a doc's fences when it is reread unchanged", () => {

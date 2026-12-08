@@ -102,4 +102,15 @@ describe("planFence: type errors", () => {
       tag: "emptyPass",
     });
   });
+
+  test("a parser crash is not the expected failure of a compile_fail fence", () => {
+    const crash = new DdtCompileError({ ...details, phase: "parser-crash" });
+    const crashing = (): never => {
+      throw crash;
+    };
+    expect(planFence(fence("1;", ANNOTATIONS.COMPILE_FAIL), crashing)).toMatchObject({
+      tag: "compileError",
+      details: { phase: "parser-crash" },
+    });
+  });
 });

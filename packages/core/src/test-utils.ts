@@ -4,8 +4,9 @@ import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 import { ANNOTATIONS } from "./annotations.ts";
 import { adapter } from "./codegen/test-utils.ts";
+import { planFence, type FenceOutcome } from "./codegen/plan.ts";
 import { DdtSession } from "./docs/session.ts";
-import type { Lang } from "./languages.ts";
+import { parseCodeFences, type CodeBlock } from "./fences/blocks.ts";
 
 export const ROOT = "/repo";
 export const GUIDE = "guide.md";
@@ -24,7 +25,11 @@ export function tempFixture(files: Record<string, string>): string {
   return root;
 }
 
-export function markdown(code: string, info: string = ANNOTATIONS.RUN, lang: Lang = "ts"): string {
+export function markdown(
+  code: string,
+  info: string = ANNOTATIONS.RUN,
+  lang: string = "ts",
+): string {
   return `\`\`\`${lang} ${info}\n${code}\n\`\`\`\n`;
 }
 
@@ -64,4 +69,38 @@ export function memorySession(files: Record<string, string> = {}): {
       contents.set(join(ROOT, file), content);
     },
   };
+}
+
+export function blockOf(source: string, path: string = GUIDE): CodeBlock {
+  return only(parseCodeFences(source, path));
+}
+
+/** What a fence's test does, decided before anything runs */
+export type Planned =
+  | "runs"
+  | "expects a throw"
+  | "fails to compile"
+  | "misses its compile error"
+  | "passes without running";
+
+const NOT_RUN = {
+  compileError: "fails to compile",
+  missingCompileError: "misses its compile error",
+  emptyPass: "passes without running",
+} as const satisfies Record<Exclude<FenceOutcome["tag"], "run">, Planned>;
+
+function planned(outcome: FenceOutcome): Planned {
+  if (outcome.tag === "run") return outcome.shouldFail ? "expects a throw" : "runs";
+  return NOT_RUN[outcome.tag];
+}
+
+/** The tests a runner would get from `files`, by test name */
+export function testsOf(files: Record<string, string>): Record<string, Planned> {
+  const { session } = memorySession(files);
+  return Object.fromEntries(
+    Array.from(session.index.fences(), (fence) => [
+      fence.block.title ?? `${fence.block.details.file}:${fence.block.line}`,
+      planned(planFence(fence)),
+    ]),
+  );
 }
