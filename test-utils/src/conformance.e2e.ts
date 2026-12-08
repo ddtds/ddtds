@@ -89,6 +89,32 @@ const placed = (kind: Kind, expected: Wheres): Failures =>
     }),
   );
 
+type Verdict = typeof PASSED | typeof FAILED;
+/** Verdicts of a project's one doc, by the line of each fence, or by title for a titled fence */
+type DocVerdicts = Record<number | string, Verdict>;
+/** Failure locations in a project's one doc, by the line of each fence */
+type DocWheres = Record<number, Where[]>;
+
+/** The name of a project's one doc, which tests do not need to know */
+const DOC = "doc.md";
+const lineKey = /^\d+$/;
+
+const inDoc = (kind: Kind, expected: DocVerdicts): Verdicts =>
+  Object.fromEntries(
+    Object.entries(expected).map(([key, verdict]) => [
+      lineKey.test(key) ? kind.id(DOC, Number(key)) : key,
+      verdict,
+    ]),
+  );
+
+const placedInDoc = (kind: Kind, expected: DocWheres): Failures =>
+  placed(
+    kind,
+    Object.fromEntries(
+      Object.entries(expected).map(([line, wheres]) => [`${DOC}:${line}`, wheres]),
+    ),
+  );
+
 function open(runner: Runner, kind: Kind, files: Record<string, string>, docs?: string[]): Opened {
   const ddt = spawn(runner, files, { kind, docs });
   return {
@@ -136,6 +162,27 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     docs?: string[],
     using: Runner = runner,
   ): Opened => open(using, kind, { ...project, ...files }, docs);
+  /** A project with one doc, next to `files`. `listed` passes the doc to the runner instead of letting it find it */
+  const openDoc = (
+    kind: Kind,
+    doc: string,
+    {
+      using = runner,
+      listed = false,
+      files = {},
+    }: { using?: Runner; listed?: boolean; files?: Record<string, string> } = {},
+  ): Omit<Opened, "edit"> & { edit(content: string): Promise<Verdicts> } => {
+    const opened = openProject(kind, { ...files, [DOC]: doc }, listed ? [DOC] : undefined, using);
+    return {
+      get failures(): Failures {
+        return opened.failures;
+      },
+      run: () => opened.run(),
+      watch: () => opened.watch(),
+      edit: (content) => opened.edit(DOC, content),
+      [Symbol.asyncDispose]: () => opened[Symbol.asyncDispose](),
+    };
+  };
   const missingPackage = `${importNames("x", "missing-package")}\nx;`;
   const passing = dialect.equal("1", "1");
   const failing = dialect.equal("1", "2");
@@ -145,112 +192,104 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
 
   // Which fences become tests and what each annotation plans for them is tested in memory in
   // core's tests.test.ts. These keep one case per outcome, and what only a running fence shows
-  const docs: [title: string, doc: string, expected: Verdicts][] = [
-    ["a passing fence", fence(passing), { "doc.md:1": PASSED }],
-    ["a failing assertion", fence(failing), { "doc.md:1": FAILED }],
+  const docs: [title: string, doc: string, expected: DocVerdicts][] = [
+    ["a passing fence", fence(passing), { 1: PASSED }],
+    ["a failing assertion", fence(failing), { 1: FAILED }],
     [
       "passing and failing fences under a heading",
       `# Guide\n\n${fence(`const sum: number = 1 + 1;\n${dialect.equal("sum", "2")}`)}${fence(failing)}`,
-      { "doc.md:3": PASSED, "doc.md:8": FAILED },
+      { 3: PASSED, 8: FAILED },
     ],
-    ["a syntax error", fence("const = 1;"), { "doc.md:1": FAILED }],
-    ["a syntax error at runtime", fence('JSON.parse("{");'), { "doc.md:1": FAILED }],
-    ["an undeclared name", fence("missingFn();"), { "doc.md:1": FAILED }],
-    ["a missing static import", fence(missingPackage), { "doc.md:1": FAILED }],
-    ["a missing dynamic import", fence('await import("missing-package");'), { "doc.md:1": FAILED }],
+    ["a syntax error", fence("const = 1;"), { 1: FAILED }],
+    ["a syntax error at runtime", fence('JSON.parse("{");'), { 1: FAILED }],
+    ["an undeclared name", fence("missingFn();"), { 1: FAILED }],
+    ["a missing static import", fence(missingPackage), { 1: FAILED }],
+    ["a missing dynamic import", fence('await import("missing-package");'), { 1: FAILED }],
     [
       "a broken fence next to a passing one",
       fence(missingPackage) + fence(passing),
-      { "doc.md:1": FAILED, "doc.md:6": PASSED },
+      { 1: FAILED, 6: PASSED },
     ],
     [
       "a fail fence that throws",
       fence('throw new Error("boom");', ANNOTATIONS.FAIL),
-      { "doc.md:1": PASSED },
+      { 1: PASSED },
     ],
-    ["a fail fence that passes", fence("1;", ANNOTATIONS.FAIL), { "doc.md:1": FAILED }],
-    [
-      "a compile_fail fence that compiles",
-      fence("1;", ANNOTATIONS.COMPILE_FAIL),
-      { "doc.md:1": FAILED },
-    ],
+    ["a fail fence that passes", fence("1;", ANNOTATIONS.FAIL), { 1: FAILED }],
+    ["a compile_fail fence that compiles", fence("1;", ANNOTATIONS.COMPILE_FAIL), { 1: FAILED }],
     [
       "a compile_only fence that does not run its code",
       fence(`globalThis.__ddtdsCompileOnly = true;`, ANNOTATIONS.COMPILE_ONLY) +
         fence(dialect.equal("typeof globalThis.__ddtdsCompileOnly", '"undefined"')),
-      { "doc.md:1": PASSED, "doc.md:5": PASSED },
+      { 1: PASSED, 5: PASSED },
     ],
     [
       "a top level await",
       fence(`const one = await Promise.resolve(1);\n${dialect.equal("one", "1")}`),
-      { "doc.md:1": PASSED },
+      { 1: PASSED },
     ],
     [
       "fences that do not share variables",
       fence("const shared = 1;") + fence(dialect.equal("shared", "1")),
-      { "doc.md:1": PASSED, "doc.md:5": FAILED },
+      { 1: PASSED, 5: FAILED },
     ],
-    [
-      "a fence in a list",
-      `- item\n\n  \`\`\`ts run\n  ${passing}\n  \`\`\`\n`,
-      { "doc.md:3": PASSED },
-    ],
+    ["a fence in a list", `- item\n\n  \`\`\`ts run\n  ${passing}\n  \`\`\`\n`, { 3: PASSED }],
     [
       "a fence after a setup comment",
       `<!-- ddt-setup const one = 1; -->\n\n${fence(dialect.equal("one", "1"))}`,
-      { "doc.md:3": PASSED },
+      { 3: PASSED },
     ],
     [
       "a fence after a multi line setup comment with an import",
       `<!-- ddt-setup\n${importNames("sep", "node:path")}\nconst one = 1;\n-->\n\n${fence(dialect.equal("typeof sep", '"string"') + "\n" + dialect.equal("one", "1"))}`,
-      { "doc.md:6": PASSED },
+      { 6: PASSED },
     ],
     [
       "setup comments with other comments and blank lines between",
       `<!-- ddt-setup const a = 1; -->\n\n<!-- note -->\n<!-- ddt-setup const b = a + 1; -->\n\n${fence(dialect.equal("b", "2"))}`,
-      { "doc.md:6": PASSED },
+      { 6: PASSED },
     ],
     [
       "a setup comment that reaches only the next fence",
       `<!-- ddt-setup const one = 1; -->\n\n${fence(dialect.equal("one", "1"))}${fence(dialect.equal("typeof one", '"undefined"'))}`,
-      { "doc.md:3": PASSED, "doc.md:7": PASSED },
+      { 3: PASSED, 7: PASSED },
     ],
     [
       "a setup comment separated from the fence by text",
       `<!-- ddt-setup const one = 1; -->\n\nText.\n\n${fence(dialect.equal("typeof one", '"undefined"'))}`,
-      { "doc.md:5": PASSED },
+      { 5: PASSED },
     ],
     [
       "a comment without the setup marker",
       `<!-- const one = 1; -->\n\n${fence(dialect.equal("typeof one", '"undefined"'))}`,
-      { "doc.md:3": PASSED },
+      { 3: PASSED },
     ],
     [
       "a setup marker inside a fence",
       fence(
         `const text = "<!-- ddt-setup const one = 1; -->";\n${dialect.equal("typeof one", '"undefined"')}`,
       ),
-      { "doc.md:1": PASSED },
+      { 1: PASSED },
     ],
     [
       "a setup comment that throws",
       `<!-- ddt-setup throw new Error("boom"); -->\n\n${fence(passing)}`,
-      { "doc.md:3": FAILED },
+      { 3: FAILED },
     ],
     [
       "a setup comment above a fail fence",
       `<!-- ddt-setup const boom = () => { throw new Error("boom"); }; -->\n\n${fence("boom();", ANNOTATIONS.FAIL)}`,
-      { "doc.md:3": PASSED },
+      { 3: PASSED },
     ],
     [
       "a setup comment above a skipped fence",
       `<!-- ddt-setup throw new Error("boom"); -->\n\n${fence(failing, ANNOTATIONS.SKIP)}${fence(passing)}`,
-      { "doc.md:7": PASSED },
+      { 7: PASSED },
     ],
     [
       "a setup comment above a compile_fail fence that does not compile",
       `<!-- ddt-setup const one = 1; -->\n\n${fence("const = 1;", ANNOTATIONS.COMPILE_FAIL)}`,
-      { "doc.md:3": PASSED },
+      { 3: PASSED },
     ],
     [
       "a setup comment with CRLF line endings",
@@ -258,70 +297,62 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         "\n",
         "\r\n",
       ),
-      { "doc.md:5": PASSED },
+      { 5: PASSED },
     ],
     [
       "a setup comment in a blockquote",
       `> <!-- ddt-setup const one = 1; -->\n>\n> \`\`\`ts run\n> ${dialect.equal("one", "1")}\n> \`\`\`\n`,
-      { "doc.md:3": PASSED },
+      { 3: PASSED },
     ],
     [
       "a setup comment above a fence in a list",
       `<!-- ddt-setup const one = 1; -->\n\n- item\n\n  <!-- ddt-setup const two = 2; -->\n\n  \`\`\`ts run\n  ${dialect.equal("two", "2")}\n  \`\`\`\n`,
-      { "doc.md:7": PASSED },
+      { 7: PASSED },
     ],
   ];
 
   /** Parser-only cases, the same for every doc kind */
   const throwing = 'throw new TypeError("boom");';
-  const locations: [title: string, doc: string, expected: Wheres][] = [
+  const locations: [title: string, doc: string, expected: DocWheres][] = [
     ["a passing fence", fence(passing), {}],
-    ["a throw", fence(`const a = 1;\n${throwing}`), { "doc.md:1": [[3, 7]] }],
-    ["a syntax error", fence("const ok = 1;\nconst = 1;"), { "doc.md:1": [[3, 7]] }],
-    [
-      "a throw after an await",
-      fence(`await Promise.resolve();\n${throwing}`),
-      { "doc.md:1": [[3, 7]] },
-    ],
+    ["a throw", fence(`const a = 1;\n${throwing}`), { 1: [[3, 7]] }],
+    ["a syntax error", fence("const ok = 1;\nconst = 1;"), { 1: [[3, 7]] }],
+    ["a throw after an await", fence(`await Promise.resolve();\n${throwing}`), { 1: [[3, 7]] }],
     [
       "a throw in a called function",
       fence(`function boom() {\n  ${throwing}\n}\nboom();`),
       {
-        "doc.md:1": [
+        1: [
           [3, 9],
           [5, 1],
         ],
       },
     ],
-    [
-      "a throw in the second fence",
-      `${fence(passing)}${fence(throwing)}`,
-      { "doc.md:5": [[6, 7]] },
-    ],
+    ["a throw in the second fence", `${fence(passing)}${fence(throwing)}`, { 5: [[6, 7]] }],
     [
       "a throw in a setup comment",
       `<!-- ddt-setup ${throwing} -->\n\n${fence(passing)}`,
-      { "doc.md:3": [[1, 22]] },
+      { 3: [[1, 22]] },
     ],
     [
       "a throw on the second line of a setup comment",
       `<!-- ddt-setup\nconst a = 1;\n${throwing}\n-->\n\n${fence(passing)}`,
-      { "doc.md:6": [[3, 7]] },
+      { 6: [[3, 7]] },
     ],
     [
       "a throw in a setup comment in a list",
       `- item\n\n  <!-- ddt-setup ${throwing} -->\n\n  \`\`\`ts run\n  ${passing}\n  \`\`\`\n`,
-      { "doc.md:5": [[3, 24]] },
+      { 5: [[3, 24]] },
     ],
     [
       "a throw on the second line of a setup comment in a list",
       `- item\n\n  <!-- ddt-setup\n  const a = 1;\n  ${throwing}\n  -->\n\n  \`\`\`ts run\n  ${passing}\n  \`\`\`\n`,
-      { "doc.md:8": [[5, 9]] },
+      { 8: [[5, 9]] },
     ],
     [
       "a throw in a setup comment in a blockquote",
       `> <!-- ddt-setup ${throwing} -->\n>\n> \`\`\`ts run\n> ${passing}\n> \`\`\`\n`,
-      { "doc.md:3": [[1, 24]] },
+      { 3: [[1, 24]] },
     ],
     [
       "a throw in a setup comment with CRLF line endings",
@@ -329,41 +360,41 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         "\n",
         "\r\n",
       ),
-      { "doc.md:6": [[3, 7]] },
+      { 6: [[3, 7]] },
     ],
     [
       "a throw in the fence after a setup comment",
       `<!-- ddt-setup const a = 1; -->\n\n${fence(`const b = 1;\n${throwing}`)}`,
-      { "doc.md:3": [[5, 7]] },
+      { 3: [[5, 7]] },
     ],
   ];
 
   const relocations: [
     title: string,
-    versions: [[doc: string, expected: Wheres], ...[doc: string, expected: Wheres][]],
+    versions: [[doc: string, expected: DocWheres], ...[doc: string, expected: DocWheres][]],
   ][] = [
     [
       "a failing fence moves down",
       [
-        [fence(throwing), { "guide.md:1": [[2, 7]] }],
-        [fence(`const a = 1;\n${throwing}`), { "guide.md:1": [[3, 7]] }],
+        [fence(throwing), { 1: [[2, 7]] }],
+        [fence(`const a = 1;\n${throwing}`), { 1: [[3, 7]] }],
       ],
     ],
     [
       "a failing fence is fixed",
       [
-        [fence(throwing), { "guide.md:1": [[2, 7]] }],
+        [fence(throwing), { 1: [[2, 7]] }],
         [fence(passing), {}],
       ],
     ],
   ];
 
-  const parsing: [title: string, doc: string, expected: Verdicts][] = [
-    ["a js fence", fence(passing, ANNOTATIONS.RUN, "js"), { "doc.md:1": PASSED }],
+  const parsing: [title: string, doc: string, expected: DocVerdicts][] = [
+    ["a js fence", fence(passing, ANNOTATIONS.RUN, "js"), { 1: PASSED }],
     [
       "a type error, which is not checked",
       fence(`const n: number = "a";\n${dialect.equal("n", '"a"')}`),
-      { "doc.md:1": PASSED },
+      { 1: PASSED },
     ],
     [
       "a fence titled as its test",
@@ -390,24 +421,24 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     ],
   ];
 
-  type Version = [doc: string, expected: Verdicts];
+  type Version = [doc: string, expected: DocVerdicts];
   // What an edit does to a doc's fences is tested in memory in core's session.test.ts. These
   // only check that the runner drops what it cached for the old version, including a failed import
   const edits: [title: string, versions: [Version, ...Version[]]][] = [
     [
       "a fence that starts passing, fails, then passes again",
       [
-        [fence(passing), { "guide.md:1": PASSED }],
-        [fence(failing), { "guide.md:1": FAILED }],
-        [fence(passing), { "guide.md:1": PASSED }],
+        [fence(passing), { 1: PASSED }],
+        [fence(failing), { 1: FAILED }],
+        [fence(passing), { 1: PASSED }],
       ],
     ],
     [
       "a syntax error that is introduced and then fixed",
       [
-        [fence(passing), { "guide.md:1": PASSED }],
-        [fence("const = 1;"), { "guide.md:1": FAILED }],
-        [fence(passing), { "guide.md:1": PASSED }],
+        [fence(passing), { 1: PASSED }],
+        [fence("const = 1;"), { 1: FAILED }],
+        [fence(passing), { 1: PASSED }],
       ],
     ],
   ];
@@ -463,32 +494,32 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     ["indented JSDoc", indentedKind],
   ])(`${name} %s conformance`, (_, kind) => {
     test.each(locations)("points %s at its line", async (_title, doc, expected) => {
-      await using ddt = openProject(kind, { "doc.md": doc });
+      await using ddt = openDoc(kind, doc);
       await ddt.run();
-      expect(ddt.failures).toEqual(placed(kind, expected));
+      expect(ddt.failures).toEqual(placedInDoc(kind, expected));
     });
 
     test.each(relocations)(
       "updates failure locations when %s in watch mode",
       async (_title, [[doc, expected], ...rest]) => {
-        await using ddt = openProject(kind, { "guide.md": doc });
+        await using ddt = openDoc(kind, doc);
         await ddt.watch();
-        expect(ddt.failures).toEqual(placed(kind, expected));
+        expect(ddt.failures).toEqual(placedInDoc(kind, expected));
         for (const [next, nextExpected] of rest) {
-          await ddt.edit("guide.md", next);
-          expect(ddt.failures).toEqual(placed(kind, nextExpected));
+          await ddt.edit(next);
+          expect(ddt.failures).toEqual(placedInDoc(kind, nextExpected));
         }
       },
     );
 
     test.each(parsing)("runs %s", async (_title, doc, expected) => {
-      await using ddt = openProject(kind, { "doc.md": doc });
-      expect(await ddt.run()).toEqual(located(kind, expected));
+      await using ddt = openDoc(kind, doc);
+      expect(await ddt.run()).toEqual(inDoc(kind, expected));
     });
 
     test.each(docs)("runs %s", async (_title, doc, expected) => {
-      await using ddt = openProject(kind, { "doc.md": doc });
-      expect(await ddt.run()).toEqual(located(kind, expected));
+      await using ddt = openDoc(kind, doc);
+      expect(await ddt.run()).toEqual(inDoc(kind, expected));
     });
 
     test.each(projects)("runs %s", async (_title, files, expected) => {
@@ -530,10 +561,10 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     });
 
     test.each(edits)("reruns %s in watch mode", async (_title, [[doc, expected], ...rest]) => {
-      await using ddt = openProject(kind, { "guide.md": doc });
-      expect(await ddt.watch()).toEqual(located(kind, expected));
+      await using ddt = openDoc(kind, doc);
+      expect(await ddt.watch()).toEqual(inDoc(kind, expected));
       for (const [next, outcomes] of rest) {
-        expect(await ddt.edit("guide.md", next)).toEqual(located(kind, outcomes));
+        expect(await ddt.edit(next)).toEqual(inDoc(kind, outcomes));
       }
     });
 
@@ -574,26 +605,26 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
       ];
 
       test.each(cases)("a %s fence names its module system", async (lang, code) => {
-        await using ddt = openProject(markdown, { "doc.md": fence(code, ANNOTATIONS.RUN, lang) });
-        expect(await ddt.run()).toEqual({ "doc.md:1": PASSED });
+        await using ddt = openDoc(markdown, fence(code, ANNOTATIONS.RUN, lang));
+        expect(await ddt.run()).toEqual(inDoc(markdown, { 1: PASSED }));
       });
 
       test("a ts fence with import syntax is ESM in any package", async () => {
         const code = `import { sep } from "node:path";\n${isRequireDefined("undefined")}\nsep;`;
-        await using ddt = openProject(markdown, { "doc.md": fence(code) });
-        expect(await ddt.run()).toEqual({ "doc.md:1": PASSED });
+        await using ddt = openDoc(markdown, fence(code));
+        expect(await ddt.run()).toEqual(inDoc(markdown, { 1: PASSED }));
       });
 
       test("a type-only import does not make a ts fence ESM", async () => {
         const code = `import type { Stats } from "node:fs";\n${isRequireDefined(commonjs ? "function" : "undefined")}`;
-        await using ddt = openProject(markdown, { "doc.md": fence(code) });
-        expect(await ddt.run()).toEqual({ "doc.md:1": PASSED });
+        await using ddt = openDoc(markdown, fence(code));
+        expect(await ddt.run()).toEqual(inDoc(markdown, { 1: PASSED }));
       });
 
       test("a ts fence follows the package", async () => {
         const code = isRequireDefined(commonjs ? "function" : "undefined");
-        await using ddt = openProject(markdown, { "doc.md": fence(code) });
-        expect(await ddt.run()).toEqual({ "doc.md:1": PASSED });
+        await using ddt = openDoc(markdown, fence(code));
+        expect(await ddt.run()).toEqual(inDoc(markdown, { 1: PASSED }));
       });
     },
   );
@@ -607,82 +638,74 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
       const isFunction = (global: string): string =>
         dialect.equal(`typeof ${global}`, '"function"');
 
-      const cases: [title: string, globals: Globals, doc: string, expected: Verdicts][] = [
+      const cases: [title: string, globals: Globals, doc: string, expected: DocVerdicts][] = [
         [
           "injects the default globals",
           { defaults: true, extra: [] },
           fence(lines(...names.map(injected))),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
         [
           "injects extra globals beside the defaults",
           { defaults: true, extra: [basename] },
           fence(isFunction("basename")),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
         [
           "injects a global under its alias",
           { defaults: true, extra: [importFromPath("basename", { alias: "base" })] },
           fence(lines(isFunction("base"), notInjected("basename"))),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
         [
           "injects only the given globals without the defaults",
           { defaults: false, extra: [basename] },
           fence(lines(...names.map(notInjected), injected("basename"))),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
         [
           "fails a fence that uses a global that is not injected",
           { defaults: false, extra: [] },
           fence(passing),
-          { "doc.md:1": FAILED },
+          { 1: FAILED },
         ],
         [
           "lets a fence shadow a global with a declaration",
           { defaults: true, extra: [basename] },
           fence(lines("const basename = 5;", dialect.equal("basename", "5"))),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
         [
           "lets a fence shadow a global with its own import",
           { defaults: true, extra: [sep] },
           fence(lines(importNames("sep", "node:path"), dialect.equal("typeof sep", '"string"'))),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
         [
           "gives a setup comment the globals",
           { defaults: true, extra: [] },
           `<!-- ddt-setup ${dialect.equal("1", "1")} -->\n\n${fence(passing)}`,
-          { "doc.md:3": PASSED },
+          { 3: PASSED },
         ],
         [
           "gives every fence of a doc the globals",
           { defaults: true, extra: [basename] },
           fence(isFunction("basename")) + fence(passing),
-          { "doc.md:1": PASSED, "doc.md:5": PASSED },
+          { 1: PASSED, 5: PASSED },
         ],
       ];
 
       test.each(cases)("%s", async (_title, globals, doc, expected) => {
-        await using ddt = openProject(
-          markdown,
-          { "doc.md": doc },
-          ["doc.md"],
-          withGlobals(globals),
-        );
-        expect(await ddt.run()).toEqual(expected);
+        await using ddt = openDoc(markdown, doc, { using: withGlobals(globals), listed: true });
+        expect(await ddt.run()).toEqual(inDoc(markdown, expected));
       });
 
       test("gives a JSDoc fence the globals", async () => {
         const code = isFunction("basename");
-        await using ddt = openProject(
-          jsdocKind,
-          { "doc.md": fence(code) },
-          undefined,
-          withGlobals({ defaults: true, extra: [basename] }),
-        );
-        expect(await ddt.run()).toEqual(located(jsdocKind, { "doc.md:1": PASSED }));
+        await using ddt = openDoc(jsdocKind, fence(code), {
+          using: withGlobals({ defaults: true, extra: [basename] }),
+        });
+        expect(await ddt.run()).toEqual(inDoc(jsdocKind, { 1: PASSED }));
       });
     },
   );
@@ -692,60 +715,60 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     ({ runner: typechecking }) => {
       const checking = typechecking();
       const typeError = 'const count: number = "one";';
-      const cases: [title: string, doc: string, expected: Verdicts][] = [
+      const cases: [title: string, doc: string, expected: DocVerdicts][] = [
         [
           "passes a well typed fence",
           fence(`const n: number = 1;\n${dialect.equal("n", "1")}`),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
-        ["fails a fence with a type error", fence(typeError), { "doc.md:1": FAILED }],
+        ["fails a fence with a type error", fence(typeError), { 1: FAILED }],
         [
           "fails only the fence with the type error",
           fence(passing) + fence(typeError) + fence(passing),
-          { "doc.md:1": PASSED, "doc.md:5": FAILED, "doc.md:9": PASSED },
+          { 1: PASSED, 5: FAILED, 9: PASSED },
         ],
         [
           "passes a compile_fail fence with a type error",
           fence(typeError, "compile_fail"),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
         [
           "fails a compile_fail fence that type checks",
           fence(passing, "compile_fail"),
-          { "doc.md:1": FAILED },
+          { 1: FAILED },
         ],
         [
           "fails a compile_only fence with a type error",
           fence(typeError, "compile_only"),
-          { "doc.md:1": FAILED },
+          { 1: FAILED },
         ],
         [
           "fails a compile_only fence with a missing import",
           fence('import { x } from "missing-package";\nx;', "compile_only"),
-          { "doc.md:1": FAILED },
+          { 1: FAILED },
         ],
         [
           "passes a compile_only fence that type checks",
           fence(`${passing}\n${throwingBody}`, "compile_only"),
-          { "doc.md:1": PASSED },
+          { 1: PASSED },
         ],
         [
           "checks the code of a setup comment",
           `<!-- ddt-setup ${typeError} -->\n\n${fence(passing)}`,
-          { "doc.md:3": FAILED },
+          { 3: FAILED },
         ],
         [
           "does not check a skipped fence",
           fence(typeError, "skip") + fence(passing),
-          { "doc.md:5": PASSED },
+          { 5: PASSED },
         ],
       ];
 
       test.each(cases)(
         "%s",
         async (_title, doc, expected) => {
-          await using ddt = openProject(markdown, { "doc.md": doc }, ["doc.md"], checking);
-          expect(await ddt.run()).toEqual(expected);
+          await using ddt = openDoc(markdown, doc, { using: checking, listed: true });
+          expect(await ddt.run()).toEqual(inDoc(markdown, expected));
         },
         TYPECHECK_TIMEOUT,
       );
@@ -753,15 +776,10 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
       test(
         "rechecks an edited fence in watch mode",
         async () => {
-          await using ddt = openProject(
-            markdown,
-            { "guide.md": fence(passing) },
-            ["guide.md"],
-            checking,
-          );
-          expect(await ddt.watch()).toEqual({ "guide.md:1": PASSED });
-          expect(await ddt.edit("guide.md", fence(typeError))).toEqual({ "guide.md:1": FAILED });
-          expect(await ddt.edit("guide.md", fence(passing))).toEqual({ "guide.md:1": PASSED });
+          await using ddt = openDoc(markdown, fence(passing), { using: checking, listed: true });
+          expect(await ddt.watch()).toEqual(inDoc(markdown, { 1: PASSED }));
+          expect(await ddt.edit(fence(typeError))).toEqual(inDoc(markdown, { 1: FAILED }));
+          expect(await ddt.edit(fence(passing))).toEqual(inDoc(markdown, { 1: PASSED }));
         },
         TYPECHECK_TIMEOUT,
       );
@@ -769,20 +787,15 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
       test(
         "checks a JSDoc fence",
         async () => {
-          await using ddt = openProject(
-            jsdocKind,
-            { "doc.md": fence(typeError) },
-            undefined,
-            checking,
-          );
-          expect(await ddt.run()).toEqual(located(jsdocKind, { "doc.md:1": FAILED }));
+          await using ddt = openDoc(jsdocKind, fence(typeError), { using: checking });
+          expect(await ddt.run()).toEqual(inDoc(jsdocKind, { 1: FAILED }));
         },
         TYPECHECK_TIMEOUT,
       );
 
       const declaration = "declare const answer: number;";
       const augmentation = "declare global {\n  const answer: number;\n}\nexport {};";
-      test.each([
+      test.each<[title: string, listing: { files?: string[]; include?: string[] }, Verdict]>([
         ["a declaration file tsconfig files lists", { files: ["types/a.d.ts"] }, PASSED],
         ["a declaration file tsconfig include matches", { include: ["types"] }, PASSED],
         ["a source file that augments globals", { include: ["src"] }, PASSED],
@@ -791,19 +804,17 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         "uses the globals of %s",
         async (_title, listing, expected) => {
           const compilerOptions = { strict: true, skipLibCheck: true };
-          await using ddt = openProject(
-            markdown,
-            {
+          // a type position, since the declaration has no value at runtime
+          await using ddt = openDoc(markdown, fence("const n: typeof answer = 1;"), {
+            using: checking,
+            listed: true,
+            files: {
               "tsconfig.json": JSON.stringify({ compilerOptions, ...listing }),
               "types/a.d.ts": declaration,
               "src/register.ts": augmentation,
-              // a type position, since the declaration has no value at runtime
-              "doc.md": fence("const n: typeof answer = 1;"),
             },
-            ["doc.md"],
-            checking,
-          );
-          expect(await ddt.run()).toEqual({ "doc.md:1": expected });
+          });
+          expect(await ddt.run()).toEqual(inDoc(markdown, { 1: expected }));
         },
         TYPECHECK_TIMEOUT,
       );
@@ -821,8 +832,8 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     jsdocProjects.filter(([title]) => !commonjs || title !== "a CommonJS package"),
   )(`${name} JSDoc in %s conformance`, (_, kind, files) => {
     test.each(docs.slice(0, 2))("runs %s", async (_title, doc, expected) => {
-      await using ddt = openProject(kind, { ...files, "doc.md": doc });
-      expect(await ddt.run()).toEqual(located(kind, expected));
+      await using ddt = openDoc(kind, doc, { files });
+      expect(await ddt.run()).toEqual(inDoc(kind, expected));
     });
   });
 

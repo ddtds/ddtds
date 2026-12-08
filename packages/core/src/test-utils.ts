@@ -159,12 +159,15 @@ function planned(outcome: FenceOutcome): Planned {
   return NOT_RUN[outcome.tag];
 }
 
-/** The tests a runner would get from `files`, by test name */
-export function testsOf(files: Record<string, string>): Record<string, Planned> {
-  const { session } = memorySession(files);
+/** The tests a runner would get from one doc, by the line of each fence, or by title for a titled fence */
+export function testsOf(
+  source: string,
+  path: string = "guide.md",
+): Record<number | string, Planned> {
+  const { session } = memorySession({ [path]: source });
   return Object.fromEntries(
     Array.from(session.index.fences(), (fence) => [
-      fence.block.title ?? `${fence.block.details.file}:${fence.block.line}`,
+      fence.block.title ?? fence.block.line,
       planned(planFence(fence)),
     ]),
   );

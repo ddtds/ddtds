@@ -16,42 +16,29 @@ const THROWING = 'throw new Error("boom");';
 const MISSING_IMPORT = 'import { x } from "missing-package";\nx;';
 
 /** The second fence of `doc(markdown(…), markdown(…))` starts on this line */
-const SECOND = `guide.md:5`;
 
 describe("which fences become tests", () => {
-  const cases: [title: string, source: string, expected: Record<string, Planned>][] = [
-    ["a run fence", markdown(PASSING), { "guide.md:1": "runs" }],
-    ["a js fence", markdown(PASSING, ANNOTATIONS.RUN, "js"), { "guide.md:1": "runs" }],
-    [
-      "a typescript fence",
-      markdown(PASSING, ANNOTATIONS.RUN, "typescript"),
-      { "guide.md:1": "runs" },
-    ],
+  const cases: [title: string, source: string, expected: Record<number | string, Planned>][] = [
+    ["a run fence", markdown(PASSING), { 1: "runs" }],
+    ["a js fence", markdown(PASSING, ANNOTATIONS.RUN, "js"), { 1: "runs" }],
+    ["a typescript fence", markdown(PASSING, ANNOTATIONS.RUN, "typescript"), { 1: "runs" }],
     ["a fence in an unknown language", markdown(PASSING, ANNOTATIONS.RUN, "python"), {}],
-    [
-      "a fence without an annotation",
-      doc(markdown(FAILING, ""), markdown(PASSING)),
-      { [SECOND]: "runs" },
-    ],
-    [
-      "a skipped fence",
-      doc(markdown(FAILING, ANNOTATIONS.SKIP), markdown(PASSING)),
-      { [SECOND]: "runs" },
-    ],
+    ["a fence without an annotation", doc(markdown(FAILING, ""), markdown(PASSING)), { 5: "runs" }],
+    ["a skipped fence", doc(markdown(FAILING, ANNOTATIONS.SKIP), markdown(PASSING)), { 5: "runs" }],
     [
       "a fence with an unknown annotation",
       doc(markdown(FAILING, "bogus"), markdown(PASSING)),
-      { [SECOND]: "runs" },
+      { 5: "runs" },
     ],
     [
       "a fence with two annotations",
       doc(markdown(FAILING, "run fail"), markdown(PASSING)),
-      { [SECOND]: "runs" },
+      { 5: "runs" },
     ],
     [
       "a fence with only other tools' words",
       doc(markdown(FAILING, "title=hi"), markdown(PASSING)),
-      { [SECOND]: "runs" },
+      { 5: "runs" },
     ],
     [
       "a fence with other tools' words",
@@ -63,31 +50,19 @@ describe("which fences become tests", () => {
       doc(markdown(PASSING, 'title="adds numbers" run'), markdown(PASSING, "title=two run")),
       { "adds numbers": "runs", two: "runs" },
     ],
-    [
-      "a fence in a blockquote",
-      `> \`\`\`ts run\n> ${PASSING}\n> \`\`\`\n`,
-      { "guide.md:1": "runs" },
-    ],
-    ["a fence in tildes", `~~~ts run\n${PASSING}\n~~~\n`, { "guide.md:1": "runs" }],
-    [
-      "a fence in a list",
-      `- item\n\n  \`\`\`ts run\n  ${PASSING}\n  \`\`\`\n`,
-      { "guide.md:3": "runs" },
-    ],
-    [
-      "a fence after an unclosed html tag",
-      `<div\n\n${markdown(PASSING)}`,
-      { "guide.md:3": "runs" },
-    ],
+    ["a fence in a blockquote", `> \`\`\`ts run\n> ${PASSING}\n> \`\`\`\n`, { 1: "runs" }],
+    ["a fence in tildes", `~~~ts run\n${PASSING}\n~~~\n`, { 1: "runs" }],
+    ["a fence in a list", `- item\n\n  \`\`\`ts run\n  ${PASSING}\n  \`\`\`\n`, { 3: "runs" }],
+    ["a fence after an unclosed html tag", `<div\n\n${markdown(PASSING)}`, { 3: "runs" }],
     [
       "an unclosed fence, which takes the rest of the doc as code",
       `\`\`\`ts run\n${PASSING}\n\n## Next section\n`,
-      { "guide.md:1": "fails to compile" },
+      { 1: "fails to compile" },
     ],
   ];
 
   test.each(cases)("%s", (_title, source, expected) => {
-    expect(testsOf({ "guide.md": source })).toEqual(expected);
+    expect(testsOf(source)).toEqual(expected);
   });
 });
 
@@ -142,24 +117,24 @@ describe("what each annotation makes of a fence", () => {
   ];
 
   test.each(cases)("%s", (_title, code, info, expected) => {
-    expect(Object.values(testsOf({ "guide.md": markdown(code, info) }))).toEqual([expected]);
+    expect(Object.values(testsOf(markdown(code, info)))).toEqual([expected]);
   });
 });
 
 describe("which comments of a source file hold fences", () => {
   const fenceLines = ["```ts run", PASSING, "```"];
-  const cases: [title: string, source: string, expected: Record<string, Planned>][] = [
+  const cases: [title: string, source: string, expected: Record<number | string, Planned>][] = [
     [
       "a JSDoc comment",
       `/**\n${fenceLines.map((line) => ` * ${line}`).join("\n")}\n */\n`,
-      { "src/a.ts:2": "runs" },
+      { 2: "runs" },
     ],
     ["a plain block comment", `/*\n${fenceLines.join("\n")}\n*/\n`, {}],
     ["line comments", `${fenceLines.map((line) => `// ${line}`).join("\n")}\n`, {}],
   ];
 
   test.each(cases)("%s", (_title, source, expected) => {
-    expect(testsOf({ "src/a.ts": source })).toEqual(expected);
+    expect(testsOf(source, "src/a.ts")).toEqual(expected);
   });
 });
 
