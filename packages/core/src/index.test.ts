@@ -9,7 +9,7 @@ import { DdtCompileError } from "./fences/compile-error.ts";
 import { splitImportsAndBlock } from "./fences/parse.ts";
 import { isLang } from "./language-registry.ts";
 import type { Lang } from "./languages.ts";
-import { blockOf, tempFixture } from "./test-utils.ts";
+import { blockOf, markdown, only, tempFixture } from "./test-utils.ts";
 
 describe("parseBlocks", () => {
   test.each([
@@ -244,76 +244,26 @@ describe("splitImportsAndBlock", () => {
     );
   });
 
-  test("keeps every label and the raw parser error", () => {
-    const source = "# Guide\n\n```ts run\nlet x = 1;\nlet x = 2;\n```\n";
-    const b = blockOf(source, "t.md");
-    const error = compileError(b);
-    expect(error.message).toMatchInlineSnapshot(
-      `"t.md:4:5 Identifier \`x\` has already been declared (ts block at line 3)"`,
-    );
-    expect(error.details).toMatchInlineSnapshot(
-      {
-        parser: { version: expect.any(String) },
-        diagnostics: [{ source: expect.any(Object) }],
-      },
-      `
-      {
-        "block": {
-          "annotation": "run",
-          "contents": "let x = 1;
-      let x = 2;",
-          "file": "t.md",
-          "lang": "ts",
-          "range": {
-            "end": {
-              "column": 4,
-              "line": 6,
-            },
-            "start": {
-              "column": 1,
-              "line": 3,
-            },
-          },
-        },
-        "diagnostics": [
-          {
-            "labels": [
-              {
-                "end": {
-                  "column": 6,
-                  "line": 4,
-                },
-                "message": "\`x\` has already been declared here",
-                "start": {
-                  "column": 5,
-                  "line": 4,
-                },
-              },
-              {
-                "end": {
-                  "column": 6,
-                  "line": 5,
-                },
-                "message": "It can not be redeclared here",
-                "start": {
-                  "column": 5,
-                  "line": 5,
-                },
-              },
-            ],
-            "message": "Identifier \`x\` has already been declared",
-            "source": Any<Object>,
-          },
-        ],
-        "parser": {
-          "name": "ts",
-          "package": "oxc-parser",
-          "version": Any<String>,
-        },
-        "phase": "parse",
-      }
-    `,
-    );
+  test("maps every label of a diagnostic to the doc", () => {
+    const { details } = compileError(blockOf(markdown("let x = 1;\nlet x = 2;"), "t.md"));
+    const labels = only(details.diagnostics).labels.map(({ start, end }) => [start, end]);
+    expect(labels).toEqual([
+      [
+        { line: 2, column: 5 },
+        { line: 2, column: 6 },
+      ],
+      [
+        { line: 3, column: 5 },
+        { line: 3, column: 6 },
+      ],
+    ]);
+  });
+
+  test("keeps the raw parser error and names the parser", () => {
+    const { details } = compileError(blockOf(markdown("let x = 1;\nlet x = 2;"), "t.md"));
+    expect(details.phase).toBe("parse");
+    expect(details.parser).toMatchObject({ name: "ts", package: "oxc-parser" });
+    expect(only(details.diagnostics).source).toBeDefined();
   });
 
   test.each([

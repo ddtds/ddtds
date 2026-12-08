@@ -162,11 +162,13 @@ describe("ddt-setup comments above a fence", () => {
       const line = lines.findIndex((candidate) => candidate.includes(needle));
       return block.zeroBasedPositionAt(line, lines[line]?.indexOf(needle) ?? -1);
     };
-    expect(at("const a")).toEqual({ line: 3, column: 0 });
-    expect(at("const b")).toEqual({ line: 4, column: 0 });
-    expect(at("const c")).toEqual({ line: 6, column: 15 });
-    expect(at("one")).toEqual({ line: 8, column: 0 });
-    expect(at("two")).toEqual({ line: 9, column: 0 });
+    expect(["const a", "const b", "const c", "one", "two"].map(at)).toEqual([
+      { line: 3, column: 0 },
+      { line: 4, column: 0 },
+      { line: 6, column: 15 },
+      { line: 8, column: 0 },
+      { line: 9, column: 0 },
+    ]);
   });
 
   test("an empty setup comment adds nothing that moves the fence", () => {

@@ -8,11 +8,12 @@ import { ANNOTATIONS, type Lang } from "@ddtds/core/fences";
 import { typedImports, type StaticImport } from "@ddtds/core/config";
 import {
   FAILED,
-  PASSED,
   fence,
+  GUIDE,
   jsdoc,
   jsdocIn,
   markdown,
+  PASSED,
   spawn,
   type Failures,
   type Kind,
@@ -560,7 +561,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     test.each(relocations)(
       "updates failure locations when %s in watch mode",
       async (_title, [[doc, expected], ...rest]) => {
-        await using ddt = openProject(kind, { "guide.md": doc });
+        await using ddt = openProject(kind, { [GUIDE]: doc });
         await ddt.watch();
         expect(ddt.failures).toEqual(placed(kind, expected));
         for (const [next, nextExpected] of rest) {
@@ -619,7 +620,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
     });
 
     test.each(edits)("reruns %s in watch mode", async (_title, [[doc, expected], ...rest]) => {
-      await using ddt = openProject(kind, { "guide.md": doc });
+      await using ddt = openProject(kind, { [GUIDE]: doc });
       expect(await ddt.watch()).toEqual(located(kind, expected));
       for (const [next, outcomes] of rest) {
         expect(await ddt.edit("guide.md", next)).toEqual(located(kind, outcomes));
@@ -628,7 +629,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
 
     test("runs a doc once it gains its first fence in watch mode", async () => {
       await using ddt = openProject(kind, {
-        "guide.md": "# Guide\n",
+        [GUIDE]: "# Guide\n",
         "other.md": fence(passing),
       });
       expect(await ddt.watch()).toEqual(located(kind, { "other.md:1": PASSED }));
@@ -642,7 +643,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
 
     test("stops running a doc once it loses its last fence in watch mode", async () => {
       await using ddt = openProject(kind, {
-        "guide.md": fence(passing),
+        [GUIDE]: fence(passing),
         "other.md": fence(passing),
       });
       expect(await ddt.watch()).toEqual(
@@ -844,7 +845,7 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         async () => {
           await using ddt = openProject(
             markdown,
-            { "guide.md": fence(passing) },
+            { [GUIDE]: fence(passing) },
             ["guide.md"],
             checking,
           );

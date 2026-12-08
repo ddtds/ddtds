@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { fence, spawn } from "@ddtds/test-utils";
+import { fence, GUIDE, spawn } from "@ddtds/test-utils";
 import { vitest, vitestTypechecking } from "./e2e.ts";
 
 const guide = [
@@ -12,7 +12,7 @@ const guide = [
 
 describe("typecheck", { timeout: 30_000 }, () => {
   test("type errors do not fail fences without typecheck", async () => {
-    await using plain = spawn(vitest(), { "guide.md": guide });
+    await using plain = spawn(vitest(), { [GUIDE]: guide });
     expect(await plain.run()).toMatchInlineSnapshot(`
       {
         "guide.md:15": "Error",
@@ -23,7 +23,7 @@ describe("typecheck", { timeout: 30_000 }, () => {
   });
 
   test("type errors point at the markdown", async () => {
-    await using ddt = spawn(vitestTypechecking(), { "guide.md": guide });
+    await using ddt = spawn(vitestTypechecking(), { [GUIDE]: guide });
     await ddt.run();
     expect(ddt.failures).toMatchInlineSnapshot(`
       {
