@@ -4,6 +4,9 @@ import { fence, fixture, spawn } from "@ddtds/test-utils";
 import { failures } from "./test-utils.ts";
 import { vitest } from "./e2e.ts";
 
+// the wording belongs to the MDX parser, so only the position is checked
+const parserPosition = /^3:1: /;
+
 test("failures report the error the fence threw", async () => {
   await using dir = fixture({
     "guide.md": `# Guide\n\n${fence("const a = 1;\nexpect(a).toBe(2);")}${fence('throw new TypeError("boom");')}`,
@@ -56,12 +59,10 @@ test("compile failures point at the markdown", async () => {
   `);
 });
 
-test("invalid MDX fails the run with the parser's error", async () => {
+test("invalid MDX fails the run at the position the parser reports", async () => {
   await using ddt = spawn(vitest(), {
     "broken.mdx": "# Guide\n\n<!-- TODO: explain -->\n\n```ts run\nexpect(1).toBe(1);\n```\n",
     "fine.md": fence("expect(1).toBe(1);"),
   });
-  await expect(ddt.run()).rejects.toThrowErrorMatchingInlineSnapshot(
-    `[Error: 3:1: Unexpected character \`!\` (U+0021) before name, expected a character that can start a name, such as a letter, \`$\`, or \`_\` (note: to create a comment in MDX, use \`{/* text */}\`) (mdx-jsx:unexpected-character)]`,
-  );
+  await expect(ddt.run()).rejects.toThrow(parserPosition);
 });

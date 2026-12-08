@@ -24,7 +24,10 @@ export { framesOf, projectFrames, type Frame } from "./frames.ts";
 const MARKDOWN_EXTENSION = /\.mdx?$/;
 const TRAILING_NEWLINE = /\n$/;
 
-export const emptyReport: Report = { outcomes: {}, failures: {} };
+const emptyReport: Report = { outcomes: {}, failures: {} };
+
+export const PASSED = "passed";
+export const FAILED = "failed";
 
 export type Mode = "run" | "watch";
 
@@ -41,21 +44,15 @@ export type Failures = Report["failures"];
 const decoded = v.pipe(v.string(), v.parseJson(), message);
 
 export class Lines extends EventEmitter {
-  #completed = 0;
   #last: string | undefined;
 
   public constructor(stream: Readable) {
     super();
     createInterface({ input: stream }).on("line", (line: string) => {
       if (!line) return;
-      this.#completed += 1;
       this.#last = line;
       this.emit("line");
     });
-  }
-
-  public get completed(): number {
-    return this.#completed;
   }
 
   public get last(): string | undefined {
@@ -65,8 +62,51 @@ export class Lines extends EventEmitter {
 
 export type Watcher = {
   next(): Promise<Report>;
+  discard(): void;
   close(): Promise<void>;
 };
+
+const RERUN_TIMEOUT = 20_000;
+
+export class ReportQueue {
+  readonly #name: string;
+  readonly #details: () => string;
+  #entries: (Report | Error)[] = [];
+  #wake: (() => void) | undefined;
+
+  public constructor(name: string, details: () => string = (): string => "") {
+    this.#name = name;
+    this.#details = details;
+  }
+
+  public push(entry: Report | Error): void {
+    this.#entries.push(entry);
+    this.#wake?.();
+  }
+
+  public discard(): void {
+    this.#entries = [];
+  }
+
+  public next(): Promise<Report> {
+    return new Promise((resolve, reject) => {
+      const take = (): void => {
+        const entry = this.#entries.shift();
+        if (entry === undefined) return;
+        clearTimeout(timer);
+        this.#wake = undefined;
+        if (entry instanceof Error) reject(entry);
+        else resolve(entry);
+      };
+      const timer = setTimeout(() => {
+        this.#wake = undefined;
+        reject(new Error(`${this.#name} did not rerun${this.#details()}`));
+      }, RERUN_TIMEOUT);
+      this.#wake = take;
+      take();
+    });
+  }
+}
 
 const tsconfig = JSON.stringify({
   compilerOptions: {
@@ -174,7 +214,7 @@ function reportFor(name: string, stdout: Lines, exit: Exit, stderr: string): Rep
 
   if (exit.signal) throw new Error(`${name} was killed by ${exit.signal}${details(stderr)}`);
   if (exit.code === null) throw new Error(`${name} exited without a code${details(stderr)}`);
-  const failures = Object.values(report.outcomes).filter((outcome) => outcome !== "passed");
+  const failures = Object.values(report.outcomes).filter((outcome) => outcome !== PASSED);
   if (exit.code === 0 && failures.length > 0) {
     throw new Error(
       `${name} exited 0 after ${failures.length} failing outcome(s)${details(stderr)}`,
@@ -203,34 +243,22 @@ function watcher(
   const stderr = capture(child.stderr);
 
   const exited = (): boolean => child.exitCode !== null || child.signalCode !== null;
-  let seen = 0;
-
-  function until(condition: () => boolean): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const stop = (): void => {
-        clearTimeout(timer);
-        stdout.off("line", check);
-      };
-      const check = (): void => {
-        if (!condition()) return;
-        stop();
-        resolve();
-      };
-      const timer = setTimeout(() => {
-        stop();
-        reject(new Error(`${name} did not rerun${details(stderr())}`));
-      }, 20_000);
-      stdout.on("line", check);
-      check();
-    });
-  }
+  const queue = new ReportQueue(name, () => details(stderr()));
+  stdout.on("line", () => {
+    try {
+      queue.push(reportOf(stdout));
+    } catch (error) {
+      queue.push(
+        new Error(`${name} wrote an unreadable report: ${stdout.last}${details(stderr())}`, {
+          cause: error,
+        }),
+      );
+    }
+  });
 
   return {
-    async next(): Promise<Report> {
-      await until(() => stdout.completed > seen);
-      seen = stdout.completed;
-      return reportOf(stdout);
-    },
+    next: () => queue.next(),
+    discard: () => queue.discard(),
     async close(): Promise<void> {
       if (exited()) return;
       child.kill("SIGTERM");
@@ -377,6 +405,10 @@ export function spawn(
     },
     async edit(file: string, content: string): Promise<Outcomes> {
       const [path, text] = placed(file, content);
+      // Reports from before the edit belong to earlier runs, so they are dropped. The doc is
+      // written in place, as an editor would: node --watch on Node 25 stops watching a file
+      // that a rename replaces
+      watching?.discard();
       writeFileSync(join(root, path), text);
       return rerun();
     },

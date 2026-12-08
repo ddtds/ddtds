@@ -7,6 +7,8 @@ import { describe, expect, test } from "vitest";
 import { ANNOTATIONS, type Lang } from "@ddtds/core/fences";
 import { typedImports, type StaticImport } from "@ddtds/core/config";
 import {
+  FAILED,
+  PASSED,
   fence,
   jsdoc,
   jsdocIn,
@@ -42,8 +44,6 @@ export type Dialect = {
   };
 };
 
-const PASSED = "passed";
-const FAILED = "failed";
 const TYPECHECK_TIMEOUT = 30_000;
 
 type Verdicts = Record<string, typeof PASSED | typeof FAILED>;
@@ -480,6 +480,8 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
   ];
 
   type Version = [doc: string, expected: Verdicts];
+  // What an edit does to a doc's fences is tested in memory in core's session.test.ts. These
+  // only check that the runner drops what it cached for the old version, including a failed import
   const edits: [title: string, versions: [Version, ...Version[]]][] = [
     [
       "a fence that starts passing, fails, then passes again",
@@ -495,84 +497,6 @@ export function conformance(name: string, runner: Runner, dialect: Dialect): voi
         [fence(passing), { "guide.md:1": PASSED }],
         [fence("const = 1;"), { "guide.md:1": FAILED }],
         [fence(passing), { "guide.md:1": PASSED }],
-      ],
-    ],
-    [
-      "an annotation that changes",
-      [
-        [fence(failing), { "guide.md:1": FAILED }],
-        [fence(failing, ANNOTATIONS.FAIL), { "guide.md:1": PASSED }],
-        [fence(failing, ANNOTATIONS.RUN), { "guide.md:1": FAILED }],
-      ],
-    ],
-    [
-      "prose around a fence that changes",
-      [
-        [`# One\n\n${fence(passing)}`, { "guide.md:3": PASSED }],
-        [`# Two\n\n${fence(passing)}`, { "guide.md:3": PASSED }],
-      ],
-    ],
-    [
-      "a second fence that is added",
-      [
-        [fence(passing), { "guide.md:1": PASSED }],
-        [fence(passing) + fence(failing), { "guide.md:1": PASSED, "guide.md:5": FAILED }],
-      ],
-    ],
-    [
-      "one of two fences that is removed",
-      [
-        [fence(passing) + fence(failing), { "guide.md:1": PASSED, "guide.md:5": FAILED }],
-        [fence(failing), { "guide.md:1": FAILED }],
-      ],
-    ],
-    [
-      "a fence that moves down the doc",
-      [
-        [fence(passing), { "guide.md:1": PASSED }],
-        [`# Guide\n\n${fence(passing)}`, { "guide.md:3": PASSED }],
-      ],
-    ],
-    [
-      "fences that swap places",
-      [
-        [fence(passing) + fence(failing), { "guide.md:1": PASSED, "guide.md:5": FAILED }],
-        [fence(failing) + fence(passing), { "guide.md:1": FAILED, "guide.md:5": PASSED }],
-      ],
-    ],
-    [
-      "a setup comment that is edited",
-      [
-        [
-          `<!-- ddt-setup const n = 1; -->\n\n${fence(dialect.equal("n", "1"))}`,
-          { "guide.md:3": PASSED },
-        ],
-        [
-          `<!-- ddt-setup const n = 2; -->\n\n${fence(dialect.equal("n", "1"))}`,
-          { "guide.md:3": FAILED },
-        ],
-        [
-          `<!-- ddt-setup const n = 1; -->\n\n${fence(dialect.equal("n", "1"))}`,
-          { "guide.md:3": PASSED },
-        ],
-      ],
-    ],
-    [
-      "a setup comment that is added and removed",
-      [
-        [fence(dialect.equal("typeof n", '"undefined"')), { "guide.md:1": PASSED }],
-        [
-          `<!-- ddt-setup const n = 1; -->\n\n${fence(dialect.equal("typeof n", '"undefined"'))}`,
-          { "guide.md:3": FAILED },
-        ],
-        [fence(dialect.equal("typeof n", '"undefined"')), { "guide.md:1": PASSED }],
-      ],
-    ],
-    [
-      "one of two identical fences that is edited",
-      [
-        [fence(passing) + fence(passing), { "guide.md:1": PASSED, "guide.md:5": PASSED }],
-        [fence(failing) + fence(passing), { "guide.md:1": FAILED, "guide.md:5": PASSED }],
       ],
     ],
   ];
