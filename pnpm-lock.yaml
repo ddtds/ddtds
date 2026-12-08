@@ -823,7 +823,7 @@ importers:
         version: 0.11.7
       seroval:
         specifier: ^1.6.9
-        version: 1.8.2
+        version: 1.8.5
     devDependencies:
       '@jridgewell/trace-mapping':
         specifier: catalog:dev
@@ -7086,8 +7086,8 @@ packages:
     resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
     engines: {node: '>=10'}
 
-  seroval@1.8.2:
-    resolution: {integrity: sha512-zmMxi/9MdLK1MKazLmIP6Rk39RuK0Xydd+QHeOYntS37olJeTjB3+nwVj4ce/ZWiZJeRhcO5htfxt0mUzQBscQ==}
+  seroval@1.8.5:
+    resolution: {integrity: sha512-irQd4C+TzC1r9C1I7+O8mPwCW3FJPDqqRBCz/XamXfDu4M2cheeonpVjZeOD9T0hi7WeQez6J3g0TB1eo5SJjA==}
     engines: {node: '>=20'}
 
   set-function-length@1.2.2:
@@ -14093,7 +14093,7 @@ snapshots:
 
   seroval@1.6.12: {}
 
-  seroval@1.8.2: {}
+  seroval@1.8.5: {}
 
   set-function-length@1.2.2:
     dependencies:
