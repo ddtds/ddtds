@@ -1,8 +1,7 @@
 import { expect, test } from "vitest";
+import { blockOf } from "../test-utils.ts";
 import { TraceMap, generatedPositionFor, originalPositionFor } from "@jridgewell/trace-mapping";
 import { docModule, fenceModule } from "./render-module.ts";
-import { parseCodeFences } from "../fences/blocks.ts";
-import { parseJsDocFences } from "../fences/jsdoc.ts";
 import type { TestAdapter } from "./adapter.ts";
 import { typedImports } from "../config.ts";
 import { adapter, fence } from "./test-utils.ts";
@@ -86,8 +85,8 @@ test("a fence in a JSDoc comment maps each line to its own column in the file", 
     "   */",
     "}",
   ].join("\n");
-  const [block] = parseJsDocFences(source, "src/a.ts");
-  const { code, map } = fenceModule(adapter, { ...fence("", null), block: block! });
+  const block = blockOf(source, "src/a.ts");
+  const { code, map } = fenceModule(adapter, { ...fence("", null), block });
   const traces = new TraceMap(JSON.parse(map.toString()));
   const fileLines = source.split("\n");
   for (const name of ["first", "second", "third"]) {
@@ -106,8 +105,8 @@ test("a fence module embeds the doc for debuggers that cannot resolve the path",
 });
 
 test("a doc module names a test after its fence's title", () => {
-  const [block] = parseCodeFences("```ts title='say \"hi\"' run\n1;\n```\n", "t.md");
-  const titled = { ...fence("1;"), block: block! };
+  const block = blockOf("```ts title='say \"hi\"' run\n1;\n```\n", "t.md");
+  const titled = { ...fence("1;"), block };
   expect(docModule(adapter, "/repo/docs/t.md", [titled]).code).toContain(
     'test("say \\"hi\\"", fences[0]);',
   );

@@ -9,7 +9,7 @@ import { DdtCompileError } from "./fences/compile-error.ts";
 import { splitImportsAndBlock } from "./fences/parse.ts";
 import { isLang } from "./language-registry.ts";
 import type { Lang } from "./languages.ts";
-import { tempFixture } from "./test-utils.ts";
+import { blockOf, tempFixture } from "./test-utils.ts";
 
 describe("parseBlocks", () => {
   test.each([
@@ -238,20 +238,20 @@ describe("splitImportsAndBlock", () => {
 
   test("adds the fence indent to columns", () => {
     const source = "- step one:\n\n  ```ts run\n  const = 1;\n  ```\n";
-    const [b] = parseCodeFences(source, "t.md");
-    expect(b && compileError(b).message).toMatchInlineSnapshot(
+    const b = blockOf(source, "t.md");
+    expect(compileError(b).message).toMatchInlineSnapshot(
       `"t.md:4:9 Unexpected token (ts block at line 3)"`,
     );
   });
 
   test("keeps every label and the raw parser error", () => {
     const source = "# Guide\n\n```ts run\nlet x = 1;\nlet x = 2;\n```\n";
-    const [b] = parseCodeFences(source, "t.md");
-    const error = b && compileError(b);
-    expect(error?.message).toMatchInlineSnapshot(
+    const b = blockOf(source, "t.md");
+    const error = compileError(b);
+    expect(error.message).toMatchInlineSnapshot(
       `"t.md:4:5 Identifier \`x\` has already been declared (ts block at line 3)"`,
     );
-    expect(error?.details).toMatchInlineSnapshot(
+    expect(error.details).toMatchInlineSnapshot(
       {
         parser: { version: expect.any(String) },
         diagnostics: [{ source: expect.any(Object) }],

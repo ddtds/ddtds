@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { blockOf } from "../test-utils.ts";
 import { ANNOTATIONS } from "../annotations.ts";
 import type { Position } from "./compile-error.ts";
 import { DocIndex } from "../docs/docs.ts";
@@ -70,21 +71,21 @@ test("maps each line of a fence by its own prefix", () => {
     " * ```",
     " */",
   ].join("\n");
-  const [block] = parseJsDocFences(source, "src/odd.ts");
-  expect(block?.details.range).toEqual({
+  const block = blockOf(source, "src/odd.ts");
+  expect(block.details.range).toEqual({
     start: { line: 2, column: 4 },
     end: { line: 5, column: 7 },
   });
-  expect(block?.positionAt(0)).toEqual({ line: 3, column: 6 });
-  const second = block!.code.indexOf("const b");
-  expect(block?.positionAt(second)).toEqual({ line: 4, column: 7 });
+  expect(block.positionAt(0)).toEqual({ line: 3, column: 6 });
+  const second = block.code.indexOf("const b");
+  expect(block.positionAt(second)).toEqual({ line: 4, column: 7 });
 });
 
 test("a fence opened on the first line of a comment is offset by the comment start", () => {
   const source = "const x = 1; /** ```ts run\n * f();\n * ```\n */";
-  const [block] = parseJsDocFences(source, "src/first.ts");
-  expect(block?.details.range.start).toEqual({ line: 1, column: 18 });
-  expect(block?.positionAt(0)).toEqual({ line: 2, column: 4 });
+  const block = blockOf(source, "src/first.ts");
+  expect(block.details.range.start).toEqual({ line: 1, column: 18 });
+  expect(block.positionAt(0)).toEqual({ line: 2, column: 4 });
 });
 
 /** The character in `source` at a 1 indexed position */

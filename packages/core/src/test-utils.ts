@@ -7,6 +7,8 @@ import { adapter } from "./codegen/test-utils.ts";
 import { planFence, type FenceOutcome } from "./codegen/plan.ts";
 import { DdtSession } from "./docs/session.ts";
 import { parseCodeFences, type CodeBlock } from "./fences/blocks.ts";
+import { isSourceFile } from "./fences/doc-kinds.ts";
+import { parseJsDocFences } from "./fences/jsdoc.ts";
 
 export const ROOT = "/repo";
 export const GUIDE = "guide.md";
@@ -72,7 +74,8 @@ export function memorySession(files: Record<string, string> = {}): {
 }
 
 export function blockOf(source: string, path: string = GUIDE): CodeBlock {
-  return only(parseCodeFences(source, path));
+  const parse = isSourceFile(path) ? parseJsDocFences : parseCodeFences;
+  return only(parse(source, path));
 }
 
 /** What a fence's test does, decided before anything runs */
