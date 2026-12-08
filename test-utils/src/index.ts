@@ -4,15 +4,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  renameSync,
   rmSync,
   statSync,
   symlinkSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
@@ -147,8 +145,6 @@ export type Session = AsyncDisposable & {
   run(): Promise<Outcomes>;
   watch(): Promise<Outcomes>;
   edit(file: string, content: string): Promise<Outcomes>;
-  /** Deletes a doc. Neither watcher reruns for a deletion, so follow with `run` or `edit` */
-  remove(file: string): Promise<void>;
 };
 
 type Command = (docs: string[], mode: Mode) => readonly [string, ...string[]];
@@ -386,7 +382,7 @@ export function spawn(
   const placed = (file: string, text: string): [string, string] =>
     isMarkdown(file) ? [kind.file(file), kind.content(text)] : [file, text];
   const root = create(Object.fromEntries(Object.entries(files).map(([f, t]) => placed(f, t))));
-  let handed =
+  const handed =
     docs ??
     Object.keys(files)
       .filter(isMarkdown)
@@ -414,20 +410,12 @@ export function spawn(
     },
     async edit(file: string, content: string): Promise<Outcomes> {
       const [path, text] = placed(file, content);
-      // A plain write truncates, then writes, and a watcher can rerun on the empty file in
-      // between. Renaming a finished file over the doc is one change a rerun sees whole.
-      // Reports from before the change belong to earlier runs, so they are dropped.
-      const target = join(root, path);
-      const staged = join(dirname(target), `.${basename(target)}.ddt-edit`);
+      // Reports from before the edit belong to earlier runs, so they are dropped. The doc is
+      // written in place, as an editor would: node --watch on Node 25 stops watching a file
+      // that a rename replaces
       watching?.discard();
-      writeFileSync(staged, text);
-      renameSync(staged, target);
+      writeFileSync(join(root, path), text);
       return rerun();
-    },
-    async remove(file: string): Promise<void> {
-      const [path] = placed(file, "");
-      unlinkSync(join(root, path));
-      handed = handed.filter((doc) => doc !== path);
     },
     async [Symbol.asyncDispose](): Promise<void> {
       await watching?.close();
