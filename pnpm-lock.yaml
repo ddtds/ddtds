@@ -823,7 +823,7 @@ importers:
         version: 0.11.7
       seroval:
         specifier: ^1.6.9
-        version: 1.8.5
+        version: 1.9.5
     devDependencies:
       '@jridgewell/trace-mapping':
         specifier: catalog:dev
@@ -7057,6 +7057,7 @@ packages:
   renovate@44.264.1:
     resolution: {integrity: sha512-7NX/VgFJqoN8s8Yau4zuyM50ORrbzL81AR2YHHKphF5HuvNMeBhSgBCK98V9n8y3l+ABKKr9NPv6Vjr1YnqJdg==}
     engines: {node: ^24.11.0 || ^26.13.0, pnpm: ^11.0.0}
+    deprecated: Renovate versions older than the latest major version are unsupported
     hasBin: true
 
   require-directory@2.1.1:
@@ -7361,8 +7362,8 @@ packages:
     resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
     engines: {node: '>=10'}
 
-  seroval@1.8.5:
-    resolution: {integrity: sha512-irQd4C+TzC1r9C1I7+O8mPwCW3FJPDqqRBCz/XamXfDu4M2cheeonpVjZeOD9T0hi7WeQez6J3g0TB1eo5SJjA==}
+  seroval@1.9.5:
+    resolution: {integrity: sha512-oNr6ehlrUNc3AaxwYEiqWxolMnAXj4GZmQ6IlNrgfUmkMzJ6Bg2+RWcIPIfldhpYVOwkI61TJBujemAPfMsc7A==}
     engines: {node: '>=20'}
 
   set-function-length@1.2.2:
@@ -14515,7 +14516,7 @@ snapshots:
 
   seroval@1.6.12: {}
 
-  seroval@1.8.5: {}
+  seroval@1.9.5: {}
 
   set-function-length@1.2.2:
     dependencies:
